@@ -31,3 +31,40 @@ export const scoreboardSchema = z.object({
   target: z.number().int().positive().nullable(),
 });
 export type Scoreboard = z.infer<typeof scoreboardSchema>;
+
+export const authUserSchema = z.object({
+  id: z.string().uuid(),
+  email: z.string().email(),
+  name: z.string().min(1),
+  role: userRoleSchema,
+});
+export type AuthUser = z.infer<typeof authUserSchema>;
+
+export const signupRequestSchema = z.object({
+  email: z.string().trim().toLowerCase().email(),
+  password: z.string().min(6, 'Password must be at least 6 characters'),
+  name: z.string().trim().min(1, 'Name is required'),
+});
+export type SignupRequest = z.infer<typeof signupRequestSchema>;
+
+export const loginRequestSchema = z.object({
+  email: z.string().trim().toLowerCase().email(),
+  password: z.string().min(1, 'Password is required'),
+});
+export type LoginRequest = z.infer<typeof loginRequestSchema>;
+
+export const authResponseSchema = z.object({
+  token: z.string().min(1),
+  user: authUserSchema,
+});
+export type AuthResponse = z.infer<typeof authResponseSchema>;
+
+export const jwtClaimsSchema = z.object({
+  sub: z.string().uuid(),
+  email: z.string().email(),
+  name: z.string().min(1),
+  role: userRoleSchema,
+  iat: z.number().int().optional(),
+  exp: z.number().int().optional(),
+});
+export type JwtClaims = z.infer<typeof jwtClaimsSchema>;
