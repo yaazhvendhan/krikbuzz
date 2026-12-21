@@ -1,0 +1,11 @@
+Read and strictly follow AGENTS.md, docs/SPEC.md, ARCHITECTURE.md, and CONTRIBUTING.md before making any changes.
+
+Non-negotiable rules:
+1. Keep all required API routes and `/ws?matchId=<id>&since=<seq>` contract exact. Use native `ws` only (never Socket.IO).
+2. Keep `seq` strictly monotonically increasing forever; use `cycle_id` when `demo` loops.
+3. Never await LLM commentary before publishing a ball over WebSocket.
+4. Always buffer live Redis WS events while replaying missed balls from PostgreSQL so reconnects never drop or reorder deliveries.
+5. Ground `/api/matches/:id/ask` strictly in SQL-computed match aggregates with `temperature: 0` and refusal rules.
+6. Enforce roles, prediction over-locks, unique predictions, and 5-msg/10s chat rate limits server-side.
+7. Never hardcode secrets. Validate all inputs with Zod. Stay strictly inside the requested PR scope.
+8. Run `pnpm typecheck`, `pnpm lint`, and `pnpm test` after every change.
