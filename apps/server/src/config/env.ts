@@ -8,6 +8,12 @@ const envSchema = z.object({
   APP_ORIGIN: z.string().url().default('http://localhost:4000'),
   DATABASE_URL: z.string().min(1).optional(),
   REDIS_URL: z.string().min(1).optional(),
+  JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters').optional(),
+  JWT_EXPIRES_IN: z.string().min(1).default('7d'),
+  SEED_ADMIN_EMAIL: z.string().trim().toLowerCase().email().optional(),
+  SEED_ADMIN_PASSWORD: z.string().min(6).optional(),
+  SEED_FAN_EMAIL: z.string().trim().toLowerCase().email().optional(),
+  SEED_FAN_PASSWORD: z.string().min(6).optional(),
   WEB_DIST_DIR: z.string().min(1).optional(),
 });
 
