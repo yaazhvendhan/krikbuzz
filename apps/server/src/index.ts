@@ -34,7 +34,13 @@ async function main(): Promise<void> {
       simulator = new DemoSimulator(
         {
           lockClient: createRedisLockClient(redis),
-          ingestNextDelivery: (matchId) => matchService.ingestNextDelivery(matchId),
+          ingestNextDelivery: (matchId) =>
+            matchService.ingestNextDelivery(
+              matchId,
+              undefined,
+              Math.random,
+              env.DEMO_CYCLE_PAUSE_MS,
+            ),
           logger: app.log,
         },
         {

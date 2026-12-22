@@ -47,6 +47,7 @@ class InMemoryMatchDb implements TransactionalPool {
   public readonly matches = new Map<string, StoredMatch>();
   public readonly balls: StoredBall[] = [];
   private nextSeq = 1;
+  public cyclePauseActive = false;
 
   constructor(initialMatch?: StoredMatch) {
     if (initialMatch) {
@@ -76,7 +77,7 @@ class InMemoryMatchDb implements TransactionalPool {
   ): Promise<QueryResult<R>> {
     const sql = text.replace(/\s+/g, ' ').trim();
 
-    if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
+    if (sql.startsWith('BEGIN') || sql === 'COMMIT' || sql === 'ROLLBACK') {
       return makeResult<R>([]);
     }
 
@@ -92,7 +93,9 @@ class InMemoryMatchDb implements TransactionalPool {
 
     if (sql.includes('FROM matches WHERE id = $1 FOR UPDATE')) {
       const match = this.matches.get(String(values[0]));
-      return makeResult(match ? ([{ ...match }] as unknown as R[]) : []);
+      return makeResult(
+        match ? ([{ ...match, cycle_pause_active: this.cyclePauseActive }] as unknown as R[]) : [],
+      );
     }
 
     if (sql.startsWith('SELECT status FROM matches WHERE id = $1')) {
@@ -225,6 +228,28 @@ describe('matches REST routes and monotonic seq looping', () => {
     },
     TEST_JWT_SECRET,
   );
+
+  it('waits for the persisted cycle pause after a simulator handoff', async () => {
+    const db = new InMemoryMatchDb({
+      id: 'demo',
+      team_a: 'Mumbai Mavericks',
+      team_b: 'Bengaluru Blazers',
+      status: 'completed',
+      current_cycle: 1,
+      current_innings: 2,
+      overs_limit: 1,
+    });
+    const service = new MatchService(db);
+    db.cyclePauseActive = true;
+    expect(
+      await service.ingestNextDelivery('demo', { runsBatter: 1 }, Math.random, 6000),
+    ).toBeNull();
+    expect(db.balls).toHaveLength(0);
+    db.cyclePauseActive = false;
+    const ball = await service.ingestNextDelivery('demo', { runsBatter: 1 }, Math.random, 6000);
+    expect(ball?.cycleId).toBe(2);
+    expect(ball?.seq).toBe(1);
+  });
 
   it('enforces 401/403 on POST /api/matches/:id/simulate and allows admin', async () => {
     const db = new InMemoryMatchDb({

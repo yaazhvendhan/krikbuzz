@@ -27,6 +27,7 @@ export interface MatchRow {
   current_cycle: number;
   current_innings: 1 | 2;
   overs_limit: number;
+  cycle_pause_active?: boolean | null;
 }
 
 export interface BallRow {
@@ -103,64 +104,74 @@ export class MatchService {
   }
 
   async listMatches(): Promise<MatchSummary[]> {
-    const matchResult = await this.pool.query<MatchRow>(
-      `SELECT id, team_a, team_b, status, current_cycle, current_innings, overs_limit
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const matchResult = await client.query<MatchRow>(
+        `SELECT id, team_a, team_b, status, current_cycle, current_innings, overs_limit
        FROM matches
        ORDER BY id ASC`,
-    );
-
-    const summaries: MatchSummary[] = [];
-
-    for (const match of matchResult.rows) {
-      const latestSeqResult = await this.pool.query<{ latest_seq: string | number | null }>(
-        `SELECT MAX(seq) AS latest_seq FROM balls WHERE match_id = $1`,
-        [match.id],
       );
-      const latestSeqRaw = latestSeqResult.rows[0]?.latest_seq;
-      const latestSeq = latestSeqRaw ? Number(latestSeqRaw) : 0;
 
-      const cycleBallsResult = await this.pool.query<BallRow>(
-        `SELECT seq, match_id, cycle_id, innings, over_num, ball_in_over, is_legal,
+      const summaries: MatchSummary[] = [];
+
+      for (const match of matchResult.rows) {
+        const latestSeqResult = await client.query<{ latest_seq: string | number | null }>(
+          `SELECT MAX(seq) AS latest_seq FROM balls WHERE match_id = $1`,
+          [match.id],
+        );
+        const latestSeqRaw = latestSeqResult.rows[0]?.latest_seq;
+        const latestSeq = latestSeqRaw ? Number(latestSeqRaw) : 0;
+
+        const cycleBallsResult = await client.query<BallRow>(
+          `SELECT seq, match_id, cycle_id, innings, over_num, ball_in_over, is_legal,
                 runs_batter, runs_extras, extra_type, is_wicket, wicket_type,
                 batter, bowler, commentary, created_at
          FROM balls
          WHERE match_id = $1 AND cycle_id = $2
          ORDER BY seq ASC`,
-        [match.id, match.current_cycle],
-      );
+          [match.id, match.current_cycle],
+        );
 
-      const innings1Records: BallRecord[] = [];
-      const innings2Records: BallRecord[] = [];
-      for (const row of cycleBallsResult.rows) {
-        const record = toBallRecord(row);
-        if (row.innings === 1) {
-          innings1Records.push(record);
-        } else {
-          innings2Records.push(record);
+        const innings1Records: BallRecord[] = [];
+        const innings2Records: BallRecord[] = [];
+        for (const row of cycleBallsResult.rows) {
+          const record = toBallRecord(row);
+          if (row.innings === 1) {
+            innings1Records.push(record);
+          } else {
+            innings2Records.push(record);
+          }
         }
+
+        const scoreboard =
+          match.current_innings === 2 && innings2Records.length > 0
+            ? computeScoreboard(innings2Records, sumRuns(innings1Records) + 1)
+            : match.current_innings === 2 && innings1Records.length > 0 && match.status === 'live'
+              ? computeScoreboard(innings2Records, sumRuns(innings1Records) + 1)
+              : computeScoreboard(innings1Records, null);
+
+        summaries.push({
+          id: match.id,
+          teamA: match.team_a,
+          teamB: match.team_b,
+          status: match.status,
+          currentCycle: match.current_cycle,
+          currentInnings: match.current_innings,
+          oversLimit: match.overs_limit,
+          scoreboard,
+          latestSeq,
+        });
       }
 
-      const scoreboard =
-        match.current_innings === 2 && innings2Records.length > 0
-          ? computeScoreboard(innings2Records, sumRuns(innings1Records) + 1)
-          : match.current_innings === 2 && innings1Records.length > 0 && match.status === 'live'
-            ? computeScoreboard(innings2Records, sumRuns(innings1Records) + 1)
-            : computeScoreboard(innings1Records, null);
-
-      summaries.push({
-        id: match.id,
-        teamA: match.team_a,
-        teamB: match.team_b,
-        status: match.status,
-        currentCycle: match.current_cycle,
-        currentInnings: match.current_innings,
-        oversLimit: match.overs_limit,
-        scoreboard,
-        latestSeq,
-      });
+      await client.query('COMMIT');
+      return summaries;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
     }
-
-    return summaries;
   }
 
   async getMatchBalls(matchId: string, since: number): Promise<BallPayload[] | null> {
@@ -259,6 +270,7 @@ export class MatchService {
     matchId: string,
     override?: DeliveryInput,
     rng: () => number = Math.random,
+    cyclePauseMs = 0,
   ): Promise<BallPayload | null> {
     const client = await this.pool.connect();
     let payload: BallPayload;
@@ -269,14 +281,19 @@ export class MatchService {
       await client.query('BEGIN');
 
       const matchResult = await client.query<MatchRow>(
-        `SELECT id, team_a, team_b, status, current_cycle, current_innings, overs_limit
+        `SELECT id, team_a, team_b, status, current_cycle, current_innings, overs_limit,
+                (EXTRACT(EPOCH FROM (clock_timestamp() - completed_at)) * 1000 < $2) AS cycle_pause_active
          FROM matches
          WHERE id = $1
          FOR UPDATE`,
-        [matchId],
+        [matchId, cyclePauseMs],
       );
       const match = matchResult.rows[0];
       if (!match) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+      if (match.status === 'completed' && match.cycle_pause_active) {
         await client.query('ROLLBACK');
         return null;
       }
@@ -350,7 +367,8 @@ export class MatchService {
 
       await client.query(
         `UPDATE matches
-         SET status = $1, current_cycle = $2, current_innings = $3
+         SET status = $1, current_cycle = $2, current_innings = $3,
+             completed_at = CASE WHEN $1 = 'completed' THEN clock_timestamp() ELSE NULL END
          WHERE id = $4`,
         [planned.nextStatus, planned.nextCycle, planned.nextInnings, match.id],
       );

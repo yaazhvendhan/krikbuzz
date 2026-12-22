@@ -159,7 +159,7 @@ export class DemoSimulator {
 
       const ball = await this.deps.ingestNextDelivery(this.matchId);
       if (!ball) {
-        this.deps.logger?.warn({ matchId: this.matchId }, 'Demo match missing; skipping tick');
+        this.deps.logger?.info({ matchId: this.matchId }, 'No delivery due; skipping tick');
         return false;
       }
 
