@@ -72,8 +72,32 @@ export interface PlannedDelivery extends NormalizedDelivery {
 }
 
 const BATTERS_BY_INNINGS: Readonly<Record<1 | 2, ReadonlyArray<string>>> = {
-  1: ['R. Sharma', 'S. Gill', 'S. Yadav', 'H. Pandya', 'T. Varma', 'I. Kishan'],
-  2: ['V. Kohli', 'F. du Plessis', 'R. Patidar', 'G. Maxwell', 'D. Karthik', 'M. Lomror'],
+  1: [
+    'R. Sharma',
+    'S. Gill',
+    'S. Yadav',
+    'H. Pandya',
+    'T. Varma',
+    'I. Kishan',
+    'R. Jadeja',
+    'A. Patel',
+    'J. Bumrah',
+    'M. Shami',
+    'M. Siraj',
+  ],
+  2: [
+    'V. Kohli',
+    'F. du Plessis',
+    'R. Patidar',
+    'G. Maxwell',
+    'D. Karthik',
+    'M. Lomror',
+    'S. Dube',
+    'R. Khan',
+    'P. Chawla',
+    'T. Boult',
+    'M. Starc',
+  ],
 };
 
 const BOWLERS_BY_INNINGS: Readonly<Record<1 | 2, ReadonlyArray<string>>> = {
@@ -111,6 +135,11 @@ export function normalizeDeliveryInput(input: DeliveryInput = {}): NormalizedDel
     case 'none': {
       runsBatter = input.runsBatter ?? 0;
       runsExtras = input.runsExtras ?? 0;
+      if (![0, 1, 2, 3, 4, 6].includes(runsBatter)) {
+        throw new CricketValidationError(
+          'Normal deliveries must have 0, 1, 2, 3, 4 or 6 batter runs',
+        );
+      }
       if (runsExtras !== 0) {
         throw new CricketValidationError('Normal deliveries cannot have extra runs');
       }
@@ -149,8 +178,13 @@ export function normalizeDeliveryInput(input: DeliveryInput = {}): NormalizedDel
     }
   }
 
-  if (runsBatter < 0 || runsExtras < 0) {
-    throw new CricketValidationError('Runs cannot be negative');
+  if (
+    !Number.isSafeInteger(runsBatter) ||
+    !Number.isSafeInteger(runsExtras) ||
+    runsBatter < 0 ||
+    runsExtras < 0
+  ) {
+    throw new CricketValidationError('Runs must be nonnegative integers');
   }
 
   const wicketType = isWicket ? (input.wicketType ?? 'caught') : null;

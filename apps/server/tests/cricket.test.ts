@@ -30,6 +30,33 @@ function legalBall(
 }
 
 describe('cricket scoring helpers', () => {
+  it('rejects invalid normal runs and fractional extras', () => {
+    for (const runsBatter of [5, 7, -1, 1.5]) {
+      expect(() => normalizeDeliveryInput({ runsBatter })).toThrow(CricketValidationError);
+    }
+    expect(() => normalizeDeliveryInput({ extraType: 'wide', runsExtras: 1.5 })).toThrow(
+      CricketValidationError,
+    );
+    for (const runsBatter of [0, 1, 2, 3, 4, 6]) {
+      expect(normalizeDeliveryInput({ runsBatter }).runsBatter).toBe(runsBatter);
+    }
+  });
+
+  it('selects a new batter after each dismissal through the tenth wicket', () => {
+    const match = {
+      status: 'live' as const,
+      currentCycle: 1,
+      currentInnings: 1 as const,
+      oversLimit: 5,
+    };
+    const balls = Array.from({ length: 9 }, (_, i) =>
+      legalBall(0, 1 + Math.floor(i / 6), (i % 6) + 1, true),
+    );
+    const first = planNextDelivery(match, [], 0, { runsBatter: 0 });
+    const tenth = planNextDelivery(match, balls, 0, { runsBatter: 0 });
+    expect(tenth.batter).not.toBe(first.batter);
+  });
+
   it('formats overs notation and run rate accurately', () => {
     expect(formatOvers(0)).toBe('0.0');
     expect(formatOvers(5)).toBe('0.5');
