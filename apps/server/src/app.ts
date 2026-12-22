@@ -4,11 +4,16 @@ import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import { healthResponseSchema, type HealthResponse } from '@krikbuzz/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
+import type { QueryExecutor } from './db/pool.js';
+import { registerAuthRoutes } from './routes/auth.js';
 
 export interface BuildAppOptions {
   logger?: boolean;
   serveStatic?: boolean;
   webDistDir?: string;
+  pool?: QueryExecutor;
+  jwtSecret?: string;
+  jwtExpiresIn?: string;
 }
 
 const DEFAULT_WEB_DIST_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -31,6 +36,14 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.get<{ Reply: HealthResponse }>('/api/health', async () => {
     return healthResponseSchema.parse({ status: 'ok' });
   });
+
+  if (options.pool && options.jwtSecret) {
+    await registerAuthRoutes(app, {
+      pool: options.pool,
+      jwtSecret: options.jwtSecret,
+      jwtExpiresIn: options.jwtExpiresIn,
+    });
+  }
 
   const webDistDir = options.webDistDir ?? DEFAULT_WEB_DIST_DIR;
   const shouldServeStatic = options.serveStatic ?? process.env['NODE_ENV'] === 'production';
