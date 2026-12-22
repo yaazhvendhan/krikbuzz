@@ -68,3 +68,71 @@ export const jwtClaimsSchema = z.object({
   exp: z.number().int().optional(),
 });
 export type JwtClaims = z.infer<typeof jwtClaimsSchema>;
+
+export const ballPayloadSchema = z.object({
+  type: z.literal('ball'),
+  seq: z.number().int().positive(),
+  matchId: z.string().min(1),
+  cycleId: z.number().int().positive(),
+  innings: z.union([z.literal(1), z.literal(2)]),
+  over: z.number().int().positive(),
+  ballInOver: z.number().int().min(0).max(6),
+  isLegal: z.boolean(),
+  runsBatter: z.number().int().nonnegative(),
+  runsExtras: z.number().int().nonnegative(),
+  extraType: extraTypeSchema,
+  isWicket: z.boolean(),
+  wicketType: z.string().nullable(),
+  batter: z.string().min(1),
+  bowler: z.string().min(1),
+  commentary: z.string().nullable(),
+  scoreboard: scoreboardSchema,
+  createdAt: z.string(),
+});
+export type BallPayload = z.infer<typeof ballPayloadSchema>;
+
+export const matchSummarySchema = z.object({
+  id: z.string().min(1),
+  teamA: z.string().min(1),
+  teamB: z.string().min(1),
+  status: matchStatusSchema,
+  currentCycle: z.number().int().positive(),
+  currentInnings: z.union([z.literal(1), z.literal(2)]),
+  oversLimit: z.number().int().positive(),
+  scoreboard: scoreboardSchema,
+  latestSeq: z.number().int().nonnegative(),
+});
+export type MatchSummary = z.infer<typeof matchSummarySchema>;
+
+export const matchesResponseSchema = z.object({
+  matches: z.array(matchSummarySchema),
+});
+export type MatchesResponse = z.infer<typeof matchesResponseSchema>;
+
+export const ballsQuerySchema = z.object({
+  since: z.coerce.number().int().nonnegative().default(0),
+});
+export type BallsQuery = z.infer<typeof ballsQuerySchema>;
+
+export const ballsResponseSchema = z.object({
+  balls: z.array(ballPayloadSchema),
+});
+export type BallsResponse = z.infer<typeof ballsResponseSchema>;
+
+export const simulateBallRequestSchema = z
+  .object({
+    runsBatter: z.number().int().min(0).max(7).optional(),
+    runsExtras: z.number().int().min(0).max(7).optional(),
+    extraType: extraTypeSchema.optional(),
+    isWicket: z.boolean().optional(),
+    wicketType: z.string().trim().min(1).nullable().optional(),
+    batter: z.string().trim().min(1).optional(),
+    bowler: z.string().trim().min(1).optional(),
+  })
+  .optional();
+export type SimulateBallRequest = z.infer<typeof simulateBallRequestSchema>;
+
+export const simulateBallResponseSchema = z.object({
+  ball: ballPayloadSchema,
+});
+export type SimulateBallResponse = z.infer<typeof simulateBallResponseSchema>;
