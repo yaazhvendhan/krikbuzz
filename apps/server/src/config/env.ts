@@ -14,6 +14,12 @@ const envSchema = z.object({
   SEED_ADMIN_PASSWORD: z.string().min(6).optional(),
   SEED_FAN_EMAIL: z.string().trim().toLowerCase().email().optional(),
   SEED_FAN_PASSWORD: z.string().min(6).optional(),
+  DEMO_SIMULATOR_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  DEMO_BALL_INTERVAL_MS: z.coerce.number().int().min(500).default(3000),
+  DEMO_CYCLE_PAUSE_MS: z.coerce.number().int().min(0).default(6000),
   WEB_DIST_DIR: z.string().min(1).optional(),
 });
 

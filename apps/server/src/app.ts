@@ -6,6 +6,8 @@ import { healthResponseSchema, type HealthResponse } from '@krikbuzz/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { QueryExecutor } from './db/pool.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { registerMatchRoutes } from './routes/matches.js';
+import type { MatchService } from './services/matchService.js';
 
 export interface BuildAppOptions {
   logger?: boolean;
@@ -14,6 +16,7 @@ export interface BuildAppOptions {
   pool?: QueryExecutor;
   jwtSecret?: string;
   jwtExpiresIn?: string;
+  matchService?: MatchService;
 }
 
 const DEFAULT_WEB_DIST_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -42,6 +45,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       pool: options.pool,
       jwtSecret: options.jwtSecret,
       jwtExpiresIn: options.jwtExpiresIn,
+    });
+  }
+
+  if (options.matchService && options.jwtSecret) {
+    await registerMatchRoutes(app, {
+      matchService: options.matchService,
+      jwtSecret: options.jwtSecret,
     });
   }
 
