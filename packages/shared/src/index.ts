@@ -236,3 +236,38 @@ export const leaderboardResponseSchema = z.object({
   leaderboard: z.array(leaderboardEntrySchema),
 });
 export type LeaderboardResponse = z.infer<typeof leaderboardResponseSchema>;
+
+export const postChatRequestSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1, 'Message cannot be empty')
+    .max(300, 'Message must be 300 characters or fewer'),
+});
+export type PostChatRequest = z.infer<typeof postChatRequestSchema>;
+
+export const chatMessageSchema = z.object({
+  id: z.string().uuid(),
+  matchId: z.string().min(1),
+  userId: z.string().uuid(),
+  userName: z.string().min(1),
+  text: z.string().min(1),
+  createdAt: z.string(),
+});
+export type ChatMessage = z.infer<typeof chatMessageSchema>;
+
+export const postChatResponseSchema = z.object({
+  message: chatMessageSchema,
+});
+export type PostChatResponse = z.infer<typeof postChatResponseSchema>;
+
+export const chatHistoryQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type ChatHistoryQuery = z.infer<typeof chatHistoryQuerySchema>;
+
+export const chatHistoryResponseSchema = z.object({
+  matchId: z.string().min(1),
+  messages: z.array(chatMessageSchema),
+});
+export type ChatHistoryResponse = z.infer<typeof chatHistoryResponseSchema>;

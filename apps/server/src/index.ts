@@ -2,9 +2,12 @@ import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import { createPool } from './db/pool.js';
+import { ChatService } from './services/chatService.js';
 import { createRedisLockClient, DemoSimulator } from './services/demoSimulator.js';
 import { MatchService } from './services/matchService.js';
+import { createLlmModerator, createModerationService } from './services/moderationService.js';
 import { PredictionService } from './services/predictionService.js';
+import { createRedisRateLimiter } from './services/rateLimiter.js';
 import { WsHub } from './ws/hub.js';
 import { createRedisPubSub, type WsPubSub } from './ws/pubsub.js';
 
@@ -18,17 +21,7 @@ async function main(): Promise<void> {
   const pool = env.DATABASE_URL ? createPool(env.DATABASE_URL) : undefined;
   const matchService = pool ? new MatchService(pool) : undefined;
   const predictionService = pool ? new PredictionService(pool) : undefined;
-
-  const app = await buildApp({
-    logger: env.NODE_ENV !== 'test',
-    serveStatic: env.NODE_ENV === 'production',
-    webDistDir: env.WEB_DIST_DIR,
-    pool,
-    jwtSecret: env.JWT_SECRET,
-    jwtExpiresIn: env.JWT_EXPIRES_IN,
-    matchService,
-    predictionService,
-  });
+  const chatService = pool ? new ChatService(pool) : undefined;
 
   let redis: Redis | undefined;
   let redisSub: Redis | undefined;
@@ -40,7 +33,40 @@ async function main(): Promise<void> {
     redis = new Redis(env.REDIS_URL);
     redisSub = redis.duplicate();
     pubSub = createRedisPubSub(redis, redisSub);
+  }
 
+  const chatRateLimiter = redis ? createRedisRateLimiter(redis) : undefined;
+  const llmModerator = env.LLM_API_KEY
+    ? createLlmModerator({
+        provider: env.LLM_PROVIDER,
+        apiKey: env.LLM_API_KEY,
+        model: env.LLM_MODEL_FAST,
+        timeoutMs: env.LLM_TIMEOUT_MS,
+      })
+    : undefined;
+  const moderationService = createModerationService({
+    llmModerator,
+    timeoutMs: env.LLM_TIMEOUT_MS,
+  });
+
+  const app = await buildApp({
+    logger: env.NODE_ENV !== 'test',
+    serveStatic: env.NODE_ENV === 'production',
+    webDistDir: env.WEB_DIST_DIR,
+    pool,
+    jwtSecret: env.JWT_SECRET,
+    jwtExpiresIn: env.JWT_EXPIRES_IN,
+    matchService,
+    predictionService,
+    chatService,
+    chatRateLimiter,
+    moderationService,
+    publishChatFrame: async (matchId, frame) => {
+      await wsHub?.publish(matchId, frame);
+    },
+  });
+
+  if (matchService && redis && pubSub) {
     wsHub = new WsHub({
       server: app.server,
       pubSub,

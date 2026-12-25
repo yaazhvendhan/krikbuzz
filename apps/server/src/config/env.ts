@@ -20,6 +20,10 @@ const envSchema = z.object({
     .transform((v) => v === 'true'),
   DEMO_BALL_INTERVAL_MS: z.coerce.number().int().min(500).default(3000),
   DEMO_CYCLE_PAUSE_MS: z.coerce.number().int().min(0).default(6000),
+  LLM_PROVIDER: z.enum(['groq', 'gemini', 'openai']).default('groq'),
+  LLM_API_KEY: z.string().min(1).optional(),
+  LLM_MODEL_FAST: z.string().min(1).default('llama-3.1-8b-instant'),
+  LLM_TIMEOUT_MS: z.coerce.number().int().min(200).max(10000).default(1500),
   WEB_DIST_DIR: z.string().min(1).optional(),
 });
 
