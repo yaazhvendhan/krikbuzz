@@ -136,3 +136,62 @@ export const simulateBallResponseSchema = z.object({
   ball: ballPayloadSchema,
 });
 export type SimulateBallResponse = z.infer<typeof simulateBallResponseSchema>;
+
+export const wsQuerySchema = z.object({
+  matchId: z.string().trim().min(1),
+  since: z.coerce.number().int().nonnegative().default(0),
+});
+export type WsQuery = z.infer<typeof wsQuerySchema>;
+
+export const commentaryFrameSchema = z.object({
+  type: z.literal('commentary'),
+  seq: z.number().int().positive(),
+  matchId: z.string().min(1),
+  commentary: z.string(),
+});
+export type CommentaryFrame = z.infer<typeof commentaryFrameSchema>;
+
+export const chatFrameSchema = z.object({
+  type: z.literal('chat'),
+  id: z.string().uuid(),
+  matchId: z.string().min(1),
+  userId: z.string().uuid(),
+  userName: z.string().min(1),
+  text: z.string().min(1),
+  createdAt: z.string(),
+});
+export type ChatFrame = z.infer<typeof chatFrameSchema>;
+
+export const leaderboardUpdateFrameSchema = z.object({
+  type: z.literal('leaderboard_update'),
+  matchId: z.string().min(1),
+  innings: z.union([z.literal(1), z.literal(2)]),
+  over: z.number().int().positive(),
+});
+export type LeaderboardUpdateFrame = z.infer<typeof leaderboardUpdateFrameSchema>;
+
+export const inningsSummaryFrameSchema = z.object({
+  type: z.literal('innings_summary'),
+  matchId: z.string().min(1),
+  cycleId: z.number().int().positive(),
+  innings: z.union([z.literal(1), z.literal(2)]),
+  highlights: z.array(z.string()).length(3),
+});
+export type InningsSummaryFrame = z.infer<typeof inningsSummaryFrameSchema>;
+
+export const matchResetFrameSchema = z.object({
+  type: z.literal('match_reset'),
+  matchId: z.string().min(1),
+  cycleId: z.number().int().positive(),
+});
+export type MatchResetFrame = z.infer<typeof matchResetFrameSchema>;
+
+export const wsServerFrameSchema = z.discriminatedUnion('type', [
+  ballPayloadSchema,
+  commentaryFrameSchema,
+  chatFrameSchema,
+  leaderboardUpdateFrameSchema,
+  inningsSummaryFrameSchema,
+  matchResetFrameSchema,
+]);
+export type WsServerFrame = z.infer<typeof wsServerFrameSchema>;

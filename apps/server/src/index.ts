@@ -4,6 +4,8 @@ import { loadEnv } from './config/env.js';
 import { createPool } from './db/pool.js';
 import { createRedisLockClient, DemoSimulator } from './services/demoSimulator.js';
 import { MatchService } from './services/matchService.js';
+import { WsHub } from './ws/hub.js';
+import { createRedisPubSub, type WsPubSub } from './ws/pubsub.js';
 
 async function main(): Promise<void> {
   const env = loadEnv();
@@ -26,11 +28,49 @@ async function main(): Promise<void> {
   });
 
   let redis: Redis | undefined;
+  let redisSub: Redis | undefined;
+  let pubSub: WsPubSub | undefined;
+  let wsHub: WsHub | undefined;
   let simulator: DemoSimulator | undefined;
 
-  if (matchService && env.DEMO_SIMULATOR_ENABLED) {
-    if (env.REDIS_URL) {
-      redis = new Redis(env.REDIS_URL);
+  if (matchService && env.REDIS_URL) {
+    redis = new Redis(env.REDIS_URL);
+    redisSub = redis.duplicate();
+    pubSub = createRedisPubSub(redis, redisSub);
+
+    wsHub = new WsHub({
+      server: app.server,
+      pubSub,
+      loadBallsSince: (matchId, since) => matchService.getMatchBalls(matchId, since),
+      logger: app.log,
+    });
+    await wsHub.start();
+
+    matchService.events.onBall((ball) => {
+      void wsHub?.publish(ball.matchId, ball).catch((err: unknown) => {
+        app.log.error(
+          { err, matchId: ball.matchId, seq: ball.seq },
+          'Failed to publish ball frame',
+        );
+      });
+    });
+
+    matchService.events.onMatchReset((event) => {
+      void wsHub
+        ?.publish(event.matchId, {
+          type: 'match_reset',
+          matchId: event.matchId,
+          cycleId: event.cycleId,
+        })
+        .catch((err: unknown) => {
+          app.log.error(
+            { err, matchId: event.matchId, cycleId: event.cycleId },
+            'Failed to publish match_reset frame',
+          );
+        });
+    });
+
+    if (env.DEMO_SIMULATOR_ENABLED) {
       simulator = new DemoSimulator(
         {
           lockClient: createRedisLockClient(redis),
@@ -54,17 +94,26 @@ async function main(): Promise<void> {
           simulator?.scheduleCyclePause();
         }
       });
-    } else {
-      app.log.warn(
-        'REDIS_URL not set; skipping demo simulator to avoid unlocked multi-instance runs',
-      );
     }
+  } else if (matchService && !env.REDIS_URL) {
+    app.log.warn(
+      'REDIS_URL not set; skipping WebSocket pub/sub hub and demo simulator to avoid non-distributed runs',
+    );
   }
 
   const shutdown = async (signal: string): Promise<void> => {
     app.log.info({ signal }, 'Shutting down server');
     if (simulator) {
       await simulator.stop();
+    }
+    if (wsHub) {
+      await wsHub.close();
+    }
+    if (pubSub) {
+      await pubSub.close();
+    }
+    if (redisSub) {
+      await redisSub.quit();
     }
     if (redis) {
       await redis.quit();
