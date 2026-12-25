@@ -195,3 +195,44 @@ export const wsServerFrameSchema = z.discriminatedUnion('type', [
   matchResetFrameSchema,
 ]);
 export type WsServerFrame = z.infer<typeof wsServerFrameSchema>;
+
+export const createPredictionRequestSchema = z.object({
+  innings: z.union([z.literal(1), z.literal(2)]),
+  over: z.number().int().min(1),
+  bucket: predictionBucketSchema,
+});
+export type CreatePredictionRequest = z.infer<typeof createPredictionRequestSchema>;
+
+export const predictionSchema = z.object({
+  id: z.string().uuid(),
+  matchId: z.string().min(1),
+  cycleId: z.number().int().positive(),
+  userId: z.string().uuid(),
+  innings: z.union([z.literal(1), z.literal(2)]),
+  over: z.number().int().min(1),
+  bucket: predictionBucketSchema,
+  pointsAwarded: z.number().int().nullable(),
+  createdAt: z.string(),
+});
+export type Prediction = z.infer<typeof predictionSchema>;
+
+export const createPredictionResponseSchema = z.object({
+  prediction: predictionSchema,
+});
+export type CreatePredictionResponse = z.infer<typeof createPredictionResponseSchema>;
+
+export const leaderboardEntrySchema = z.object({
+  rank: z.number().int().positive(),
+  userId: z.string().uuid(),
+  name: z.string().min(1),
+  points: z.number().int().nonnegative(),
+  predictionsCount: z.number().int().nonnegative(),
+  exactHits: z.number().int().nonnegative(),
+});
+export type LeaderboardEntry = z.infer<typeof leaderboardEntrySchema>;
+
+export const leaderboardResponseSchema = z.object({
+  matchId: z.string().min(1),
+  leaderboard: z.array(leaderboardEntrySchema),
+});
+export type LeaderboardResponse = z.infer<typeof leaderboardResponseSchema>;
