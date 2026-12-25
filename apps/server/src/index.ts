@@ -4,6 +4,7 @@ import { loadEnv } from './config/env.js';
 import { createPool } from './db/pool.js';
 import { createRedisLockClient, DemoSimulator } from './services/demoSimulator.js';
 import { MatchService } from './services/matchService.js';
+import { PredictionService } from './services/predictionService.js';
 import { WsHub } from './ws/hub.js';
 import { createRedisPubSub, type WsPubSub } from './ws/pubsub.js';
 
@@ -16,6 +17,7 @@ async function main(): Promise<void> {
 
   const pool = env.DATABASE_URL ? createPool(env.DATABASE_URL) : undefined;
   const matchService = pool ? new MatchService(pool) : undefined;
+  const predictionService = pool ? new PredictionService(pool) : undefined;
 
   const app = await buildApp({
     logger: env.NODE_ENV !== 'test',
@@ -25,6 +27,7 @@ async function main(): Promise<void> {
     jwtSecret: env.JWT_SECRET,
     jwtExpiresIn: env.JWT_EXPIRES_IN,
     matchService,
+    predictionService,
   });
 
   let redis: Redis | undefined;
@@ -66,6 +69,22 @@ async function main(): Promise<void> {
           app.log.error(
             { err, matchId: event.matchId, cycleId: event.cycleId },
             'Failed to publish match_reset frame',
+          );
+        });
+    });
+
+    matchService.events.onLeaderboardUpdate((event) => {
+      void wsHub
+        ?.publish(event.matchId, {
+          type: 'leaderboard_update',
+          matchId: event.matchId,
+          innings: event.innings,
+          over: event.over,
+        })
+        .catch((err: unknown) => {
+          app.log.error(
+            { err, matchId: event.matchId, innings: event.innings, over: event.over },
+            'Failed to publish leaderboard_update frame',
           );
         });
     });

@@ -7,7 +7,9 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { QueryExecutor } from './db/pool.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerMatchRoutes } from './routes/matches.js';
+import { registerPredictionRoutes } from './routes/predictions.js';
 import type { MatchService } from './services/matchService.js';
+import type { PredictionService } from './services/predictionService.js';
 
 export interface BuildAppOptions {
   logger?: boolean;
@@ -17,6 +19,7 @@ export interface BuildAppOptions {
   jwtSecret?: string;
   jwtExpiresIn?: string;
   matchService?: MatchService;
+  predictionService?: PredictionService;
 }
 
 const DEFAULT_WEB_DIST_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -51,6 +54,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   if (options.matchService && options.jwtSecret) {
     await registerMatchRoutes(app, {
       matchService: options.matchService,
+      jwtSecret: options.jwtSecret,
+    });
+  }
+
+  if (options.predictionService && options.jwtSecret) {
+    await registerPredictionRoutes(app, {
+      predictionService: options.predictionService,
       jwtSecret: options.jwtSecret,
     });
   }
