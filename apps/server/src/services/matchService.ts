@@ -7,6 +7,7 @@ import {
   type BallRecord,
   type DeliveryInput,
 } from '../domain/cricket.js';
+import { scoreOverPredictions } from './predictionService.js';
 
 export interface BallEmittedContext {
   isOverComplete: boolean;
@@ -17,6 +18,12 @@ export interface BallEmittedContext {
 export interface MatchResetEvent {
   matchId: string;
   cycleId: number;
+}
+
+export interface LeaderboardUpdateEvent {
+  matchId: string;
+  innings: 1 | 2;
+  over: number;
 }
 
 export interface MatchRow {
@@ -90,6 +97,14 @@ export class MatchEvents extends EventEmitter {
 
   emitMatchReset(event: MatchResetEvent): boolean {
     return this.emit('match_reset', event);
+  }
+
+  onLeaderboardUpdate(listener: (event: LeaderboardUpdateEvent) => void): this {
+    return this.on('leaderboard_update', listener);
+  }
+
+  emitLeaderboardUpdate(event: LeaderboardUpdateEvent): boolean {
+    return this.emit('leaderboard_update', event);
   }
 }
 
@@ -276,6 +291,7 @@ export class MatchService {
     let payload: BallPayload;
     let context: BallEmittedContext;
     let resetEvent: MatchResetEvent | null = null;
+    let leaderboardUpdateEvent: LeaderboardUpdateEvent | null = null;
 
     try {
       await client.query('BEGIN');
@@ -373,6 +389,21 @@ export class MatchService {
         [planned.nextStatus, planned.nextCycle, planned.nextInnings, match.id],
       );
 
+      if (planned.isOverComplete || planned.isInningsComplete) {
+        await scoreOverPredictions(
+          client,
+          match.id,
+          planned.cycleId,
+          planned.innings,
+          planned.over,
+        );
+        leaderboardUpdateEvent = {
+          matchId: match.id,
+          innings: planned.innings,
+          over: planned.over,
+        };
+      }
+
       await client.query('COMMIT');
 
       payload = {
@@ -416,6 +447,9 @@ export class MatchService {
       this.events.emitMatchReset(resetEvent);
     }
     this.events.emitBall(payload, context);
+    if (leaderboardUpdateEvent) {
+      this.events.emitLeaderboardUpdate(leaderboardUpdateEvent);
+    }
 
     return payload;
   }

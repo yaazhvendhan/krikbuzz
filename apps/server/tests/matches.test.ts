@@ -172,6 +172,10 @@ class InMemoryMatchDb implements TransactionalPool {
       return makeResult<R>([]);
     }
 
+    if (sql.startsWith('WITH actual AS')) {
+      return makeResult<R>([]);
+    }
+
     throw new Error(`Unexpected query: ${sql}`);
   }
 }
