@@ -2,14 +2,19 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
+import type { ChatFrame } from '@krikbuzz/shared';
 import { healthResponseSchema, type HealthResponse } from '@krikbuzz/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { QueryExecutor } from './db/pool.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { registerChatRoutes } from './routes/chat.js';
 import { registerMatchRoutes } from './routes/matches.js';
 import { registerPredictionRoutes } from './routes/predictions.js';
+import type { ChatService } from './services/chatService.js';
 import type { MatchService } from './services/matchService.js';
+import type { ModerationService } from './services/moderationService.js';
 import type { PredictionService } from './services/predictionService.js';
+import type { SlidingWindowRateLimiter } from './services/rateLimiter.js';
 
 export interface BuildAppOptions {
   logger?: boolean;
@@ -20,6 +25,10 @@ export interface BuildAppOptions {
   jwtExpiresIn?: string;
   matchService?: MatchService;
   predictionService?: PredictionService;
+  chatService?: ChatService;
+  chatRateLimiter?: SlidingWindowRateLimiter;
+  moderationService?: ModerationService;
+  publishChatFrame?: (matchId: string, frame: ChatFrame) => Promise<void>;
 }
 
 const DEFAULT_WEB_DIST_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -62,6 +71,21 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     await registerPredictionRoutes(app, {
       predictionService: options.predictionService,
       jwtSecret: options.jwtSecret,
+    });
+  }
+
+  if (
+    options.chatService &&
+    options.chatRateLimiter &&
+    options.moderationService &&
+    options.jwtSecret
+  ) {
+    await registerChatRoutes(app, {
+      chatService: options.chatService,
+      rateLimiter: options.chatRateLimiter,
+      moderationService: options.moderationService,
+      jwtSecret: options.jwtSecret,
+      publishChatFrame: options.publishChatFrame,
     });
   }
 
