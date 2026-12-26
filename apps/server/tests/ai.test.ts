@@ -11,7 +11,12 @@ import type { QueryResult, QueryResultRow } from 'pg';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import type { QueryExecutor } from '../src/db/pool.js';
-import { ASK_REFUSAL_MESSAGE, AskService, type AskLlmFn } from '../src/services/askService.js';
+import {
+  ASK_REFUSAL_MESSAGE,
+  AskService,
+  sanitizeAskAnswer,
+  type AskLlmFn,
+} from '../src/services/askService.js';
 import {
   buildFallbackCommentary,
   CommentaryService,
@@ -612,6 +617,13 @@ describe('M6b: SQL-grounded Ask the Match', () => {
     expect(res.json()).toEqual({ answer: 'Total score is 16/2' });
     expect(llmAsk).toHaveBeenCalledTimes(1);
     expect(llmAsk.mock.calls[0]?.[0].innings[0]?.runs).toBe(16);
+
+    // Strips leaked gpt-oss citation brackets and markdown formatting
+    expect(
+      sanitizeAskAnswer(
+        'In over 1, **0 wickets** fell. 【{"path":"overs[?(@.over==1)].wickets"}】',
+      ),
+    ).toBe('In over 1, 0 wickets fell.');
   });
 });
 

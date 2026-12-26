@@ -13,16 +13,20 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "pnpm --filter @krikbuzz/shared build && pnpm -r test"
+    "test": "pnpm --filter @krikbuzz/shared build && pnpm -r test",
+    "test:contract": "tsx tests/contract/verifyLive.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.21.0",
+    "@types/ws": "^8.5.14",
     "eslint": "^9.21.0",
     "eslint-plugin-react-hooks": "^5.1.0",
     "eslint-plugin-react-refresh": "^0.4.19",
     "globals": "^15.15.0",
     "prettier": "^3.5.2",
+    "tsx": "^4.19.3",
     "typescript": "^5.8.2",
-    "typescript-eslint": "^8.25.0"
+    "typescript-eslint": "^8.25.0",
+    "ws": "^8.18.1"
   }
 }

@@ -150,7 +150,13 @@ export function App() {
       ]);
       const demo = matches.find((m) => m.id === DEMO_MATCH_ID) ?? matches[0] ?? null;
       setMatch(demo);
-      setBalls(initialBalls);
+      setBalls((prev) => {
+        let next = prev;
+        for (const ball of initialBalls) {
+          next = upsertBallSorted(next, ball);
+        }
+        return next;
+      });
       setServingCachedAt(null);
       if (demo) {
         saveCachedScorecard(demo, initialBalls);
@@ -182,7 +188,27 @@ export function App() {
     (frame: WsServerFrame) => {
       switch (frame.type) {
         case 'ball': {
-          setBalls((prev) => upsertBallSorted(prev, frame));
+          setBalls((prev) => {
+            const prevMax = prev.at(-1)?.seq ?? 0;
+            // Self-heal any missed seq gap (e.g., transient tab sleep or HTTP/WS race)
+            if (prevMax > 0 && frame.seq > prevMax + 1) {
+              void fetchBalls(DEMO_MATCH_ID, prevMax)
+                .then((missing) => {
+                  if (missing.length === 0) return;
+                  setBalls((current) => {
+                    let next = current;
+                    for (const b of missing) {
+                      next = upsertBallSorted(next, b);
+                    }
+                    return next;
+                  });
+                })
+                .catch(() => {
+                  // Next reconnect will replay any missing seqs
+                });
+            }
+            return upsertBallSorted(prev, frame);
+          });
           setMatch((prev) => {
             if (!prev) {
               return prev;
@@ -294,6 +320,20 @@ export function App() {
   useEffect(() => {
     if (connectionStatus === 'live') {
       setServingCachedAt(null);
+      // Backfill any async commentary patches missed while reconnecting
+      void fetchBalls(DEMO_MATCH_ID, 0)
+        .then((fresh) => {
+          setBalls((prev) => {
+            let next = prev;
+            for (const b of fresh) {
+              next = upsertBallSorted(next, b);
+            }
+            return next;
+          });
+        })
+        .catch(() => {
+          // Non-fatal; WS stays active
+        });
     }
   }, [connectionStatus]);
 

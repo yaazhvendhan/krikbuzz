@@ -12,8 +12,20 @@ const ASK_SYSTEM_PROMPT = [
   "Answer the user's question using ONLY facts explicitly present in the provided MatchStatsSnapshot JSON.",
   'NEVER invent statistics, career records, weather, pitch reports, stadium names, coach names, umpires, historical trivia, or future predictions.',
   `If the question cannot be answered strictly from MatchStatsSnapshot, reply with exactly: "${ASK_REFUSAL_MESSAGE}"`,
+  'Respond in plain text only: NO Markdown (**bold**, *italic*, headings), NO citation brackets (【...】), and NO JSON paths.',
+  'If no wickets have fallen yet (all bowlers have 0 wickets), say "No wickets have fallen yet in this match." instead of naming a bowler with 0 wickets.',
   'Keep answers concise, factual, and cite exact numbers from the snapshot.',
 ].join(' ');
+
+export function sanitizeAskAnswer(text: string): string {
+  return text
+    .replace(/【[^】]*】/g, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([.,!?;:])/g, '$1')
+    .trim();
+}
 
 const OUT_OF_SCOPE_PATTERNS =
   /\b(weather|rain|temperature|pitch|stadium|venue|ground|coach|umpire|referee|career|odi|test match|ipl|world cup|history|salary|age|wife|born|who will win|predict|forecast|toss|crowd|ticket)\b/i;
@@ -58,6 +70,9 @@ export function answerQuestionFromSnapshot(snapshot: MatchStatsSnapshot, questio
     if (!top) {
       return ASK_REFUSAL_MESSAGE;
     }
+    if (top.wickets === 0) {
+      return 'No wickets have fallen yet in this match.';
+    }
     return `${top.name} leads the bowling with ${top.wickets} wicket(s) for ${top.runsConceded} runs in ${top.overs} overs (econ ${top.economy}).`;
   }
 
@@ -93,7 +108,7 @@ export function createLlmAskFn(config: {
       apiKey: config.apiKey,
       model: config.model,
       temperature: 0,
-      maxTokens: 200,
+      maxTokens: 600,
       timeoutMs: config.timeoutMs ?? 4000,
       systemPrompt: ASK_SYSTEM_PROMPT,
       userContent: JSON.stringify({
@@ -131,7 +146,8 @@ export class AskService {
 
     if (this.llmAsk) {
       try {
-        const answer = (await this.llmAsk(snapshot, question)).trim();
+        const raw = await this.llmAsk(snapshot, question);
+        const answer = sanitizeAskAnswer(raw);
         return answer || ASK_REFUSAL_MESSAGE;
       } catch (err) {
         this.logger?.warn({ err, matchId }, 'Ask LLM failed; falling back to snapshot answerer');

@@ -92,6 +92,9 @@ export function createLlmModerator(config: LlmModerationConfig): LlmModeratorFn 
       body: JSON.stringify({
         model: config.model,
         temperature: 0,
+        ...(config.provider === 'groq' && config.model.startsWith('openai/gpt-oss-')
+          ? { reasoning_effort: 'low' }
+          : {}),
         response_format: { type: 'json_object' },
         messages: [
           {

@@ -39,6 +39,9 @@ export async function completeChat(request: LlmCompletionRequest): Promise<strin
   if (request.maxTokens !== undefined) {
     body['max_tokens'] = request.maxTokens;
   }
+  if (request.provider === 'groq' && request.model.startsWith('openai/gpt-oss-')) {
+    body['reasoning_effort'] = 'low';
+  }
   if (request.jsonMode) {
     body['response_format'] = { type: 'json_object' };
   }

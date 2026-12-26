@@ -103,7 +103,7 @@ export function createLlmCommentaryGenerator(config: {
       apiKey: config.apiKey,
       model: config.model,
       temperature: 0.4,
-      maxTokens: 60,
+      maxTokens: 300,
       timeoutMs: config.timeoutMs ?? DEFAULT_COMMENTARY_TIMEOUT_MS,
       systemPrompt:
         'You are a live cricket commentator. Write exactly ONE punchy commentary sentence (maximum 22 words) describing ONLY the provided delivery JSON. Do not invent match history, scores, or venue details.',

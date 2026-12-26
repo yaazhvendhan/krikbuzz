@@ -50,7 +50,7 @@ export function createLlmSummaryGenerator(config: {
       apiKey: config.apiKey,
       model: config.model,
       temperature: 0,
-      maxTokens: 220,
+      maxTokens: 600,
       timeoutMs: config.timeoutMs ?? 4000,
       jsonMode: true,
       systemPrompt:
