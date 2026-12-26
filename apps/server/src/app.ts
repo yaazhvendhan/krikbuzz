@@ -11,11 +11,13 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerChatRoutes } from './routes/chat.js';
 import { registerMatchRoutes } from './routes/matches.js';
 import { registerPredictionRoutes } from './routes/predictions.js';
+import { registerPushRoutes } from './routes/push.js';
 import type { AskService } from './services/askService.js';
 import type { ChatService } from './services/chatService.js';
 import type { MatchService } from './services/matchService.js';
 import type { ModerationService } from './services/moderationService.js';
 import type { PredictionService } from './services/predictionService.js';
+import type { PushService } from './services/pushService.js';
 import type { SlidingWindowRateLimiter } from './services/rateLimiter.js';
 
 export interface BuildAppOptions {
@@ -32,6 +34,7 @@ export interface BuildAppOptions {
   moderationService?: ModerationService;
   publishChatFrame?: (matchId: string, frame: ChatFrame) => Promise<void>;
   askService?: AskService;
+  pushService?: PushService;
 }
 
 const DEFAULT_WEB_DIST_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -94,6 +97,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   if (options.askService) {
     await registerAskRoutes(app, { askService: options.askService });
+  }
+
+  if (options.pushService) {
+    await registerPushRoutes(app, {
+      pushService: options.pushService,
+      jwtSecret: options.jwtSecret,
+    });
   }
 
   const webDistDir = options.webDistDir ?? DEFAULT_WEB_DIST_DIR;

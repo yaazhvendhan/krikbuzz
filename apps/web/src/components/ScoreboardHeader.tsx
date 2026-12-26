@@ -2,6 +2,7 @@ import type { AuthUser, BallPayload, MatchSummary, SimulateBallRequest } from '@
 import { useState } from 'react';
 import { getDeliveryBadge } from '../lib/ballFormat.js';
 import type { ConnectionStatus } from '../lib/wsClient.js';
+import { BellIcon } from './Icons.js';
 
 interface ScoreboardHeaderProps {
   match: MatchSummary | null;
@@ -10,6 +11,9 @@ interface ScoreboardHeaderProps {
   connectionStatus: ConnectionStatus;
   user: AuthUser | null;
   simulating: boolean;
+  alertsEnabled: boolean;
+  alertsBusy: boolean;
+  onEnableAlerts: () => void;
   onOpenAuth: () => void;
   onLogout: () => void;
   onSimulate: (override?: SimulateBallRequest) => void;
@@ -48,6 +52,9 @@ export function ScoreboardHeader({
   connectionStatus,
   user,
   simulating,
+  alertsEnabled,
+  alertsBusy,
+  onEnableAlerts,
   onOpenAuth,
   onLogout,
   onSimulate,
@@ -83,6 +90,25 @@ export function ScoreboardHeader({
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onEnableAlerts}
+              disabled={alertsBusy || alertsEnabled}
+              aria-pressed={alertsEnabled}
+              aria-label={alertsEnabled ? 'Wicket Alerts On' : 'Enable Wicket Alerts'}
+              title={alertsEnabled ? 'Wicket alerts enabled' : 'Enable Wicket Alerts'}
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                alertsEnabled
+                  ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-inset ring-emerald-500/30'
+                  : 'border border-slate-700 text-slate-300 hover:border-emerald-500/40 hover:text-white disabled:opacity-60'
+              }`}
+            >
+              <BellIcon className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">
+                {alertsEnabled ? 'Alerts On' : alertsBusy ? 'Enabling…' : 'Enable Wicket Alerts'}
+              </span>
+            </button>
+
             {user?.role === 'admin' && (
               <div className="relative">
                 <button

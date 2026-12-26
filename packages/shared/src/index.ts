@@ -293,3 +293,29 @@ export const inningsSummaryRecordSchema = z.object({
   generatedAt: z.string(),
 });
 export type InningsSummaryRecord = z.infer<typeof inningsSummaryRecordSchema>;
+
+export const vapidPublicKeyResponseSchema = z.object({
+  publicKey: z.string().nullable(),
+});
+export type VapidPublicKeyResponse = z.infer<typeof vapidPublicKeyResponseSchema>;
+
+export const pushSubscribeRequestSchema = z.object({
+  endpoint: z.string().url(),
+  keys: z.object({
+    p256dh: z.string().min(1),
+    auth: z.string().min(1),
+  }),
+});
+export type PushSubscribeRequest = z.infer<typeof pushSubscribeRequestSchema>;
+
+export const pushSubscribeResponseSchema = z.object({
+  subscribed: z.literal(true),
+});
+export type PushSubscribeResponse = z.infer<typeof pushSubscribeResponseSchema>;
+
+export const cachedScorecardSchema = z.object({
+  match: matchSummarySchema,
+  balls: z.array(ballPayloadSchema),
+  cachedAt: z.string(),
+});
+export type CachedScorecard = z.infer<typeof cachedScorecardSchema>;

@@ -13,6 +13,7 @@ import {
 import { MatchService } from './services/matchService.js';
 import { createLlmModerator, createModerationService } from './services/moderationService.js';
 import { PredictionService } from './services/predictionService.js';
+import { PushService } from './services/pushService.js';
 import { createRedisRateLimiter } from './services/rateLimiter.js';
 import { WsHub } from './ws/hub.js';
 import { createRedisPubSub, type WsPubSub } from './ws/pubsub.js';
@@ -63,6 +64,14 @@ async function main(): Promise<void> {
       })
     : undefined;
   const askService = pool ? new AskService({ pool, llmAsk }) : undefined;
+  const pushService = pool
+    ? new PushService({
+        pool,
+        vapidSubject: env.VAPID_SUBJECT,
+        vapidPublicKey: env.VAPID_PUBLIC_KEY,
+        vapidPrivateKey: env.VAPID_PRIVATE_KEY,
+      })
+    : undefined;
 
   const app = await buildApp({
     logger: env.NODE_ENV !== 'test',
@@ -80,6 +89,7 @@ async function main(): Promise<void> {
       await wsHub?.publish(matchId, frame);
     },
     askService,
+    pushService,
   });
 
   if (matchService && redis && pubSub) {
@@ -139,6 +149,7 @@ async function main(): Promise<void> {
       });
 
       commentaryService?.trigger(ball);
+      pushService?.triggerWicketPush(ball);
 
       if (context.isInningsComplete) {
         inningsSummaryService?.trigger(ball.matchId, ball.cycleId, ball.innings);
