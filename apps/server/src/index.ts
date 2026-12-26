@@ -38,7 +38,7 @@ async function main(): Promise<void> {
 
   if (matchService && env.REDIS_URL) {
     redis = new Redis(env.REDIS_URL);
-    redisSub = redis.duplicate();
+    redisSub = redis.duplicate({ enableReadyCheck: false });
     pubSub = createRedisPubSub(redis, redisSub);
   }
 

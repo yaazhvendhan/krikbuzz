@@ -1,5 +1,5 @@
 import type { BallPayload, PushSubscribeRequest } from '@krikbuzz/shared';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import type { QueryExecutor } from '../db/pool.js';
 
 export interface StoredPushSubscription {
