@@ -25,6 +25,9 @@ const envSchema = z.object({
   LLM_MODEL_FAST: z.string().min(1).default('llama-3.1-8b-instant'),
   LLM_MODEL_ASK: z.string().min(1).default('llama-3.1-8b-instant'),
   LLM_TIMEOUT_MS: z.coerce.number().int().min(200).max(10000).default(1500),
+  VAPID_SUBJECT: z.string().min(1).default('mailto:admin@krikbuzz.live'),
+  VAPID_PUBLIC_KEY: z.string().min(1).optional(),
+  VAPID_PRIVATE_KEY: z.string().min(1).optional(),
   WEB_DIST_DIR: z.string().min(1).optional(),
 });
 
