@@ -32,7 +32,14 @@ import {
   fetchMatches,
   simulateDelivery,
 } from './lib/api.js';
-import { formatBallAnnouncement, loadStoredAuth, saveStoredAuth } from './lib/ballFormat.js';
+import {
+  formatBallAnnouncement,
+  formatRelativeTime,
+  loadStoredAuth,
+  saveStoredAuth,
+} from './lib/ballFormat.js';
+import { enableWicketPushAlerts } from './lib/pushClient.js';
+import { loadCachedScorecard, saveCachedScorecard } from './lib/scorecardCache.js';
 import {
   patchBallCommentary,
   ResilientWsClient,
@@ -89,6 +96,9 @@ export function App() {
   const [simulating, setSimulating] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const [toast, setToast] = useState<string | null>(null);
+  const [servingCachedAt, setServingCachedAt] = useState<string | null>(null);
+  const [alertsEnabled, setAlertsEnabled] = useState(false);
+  const [alertsBusy, setAlertsBusy] = useState(false);
 
   const wsClientRef = useRef<ResilientWsClient | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -141,10 +151,28 @@ export function App() {
       const demo = matches.find((m) => m.id === DEMO_MATCH_ID) ?? matches[0] ?? null;
       setMatch(demo);
       setBalls(initialBalls);
+      setServingCachedAt(null);
+      if (demo) {
+        saveCachedScorecard(demo, initialBalls);
+      }
       const maxSeq = initialBalls.at(-1)?.seq ?? demo?.latestSeq ?? 0;
       wsClientRef.current?.updateLastSeq(maxSeq);
     } catch (err) {
-      setFeedError(err instanceof ApiError ? err.message : 'Unable to connect to live match feed.');
+      const cached = loadCachedScorecard();
+      if (cached) {
+        setMatch(cached.match);
+        setBalls(cached.balls);
+        setServingCachedAt(cached.cachedAt);
+        const cachedMaxSeq = cached.balls.at(-1)?.seq ?? cached.match.latestSeq ?? 0;
+        wsClientRef.current?.updateLastSeq(cachedMaxSeq);
+      }
+      setFeedError(
+        cached
+          ? null
+          : err instanceof ApiError
+            ? err.message
+            : 'Unable to connect to live match feed.',
+      );
     } finally {
       setInitialLoading(false);
     }
@@ -256,6 +284,33 @@ export function App() {
       }
     };
   }, [handleWsFrame, loadChat, loadInitialMatchState, loadLeaderboard]);
+
+  useEffect(() => {
+    if (match && connectionStatus !== 'offline' && !servingCachedAt) {
+      saveCachedScorecard(match, balls);
+    }
+  }, [match, balls, connectionStatus, servingCachedAt]);
+
+  useEffect(() => {
+    if (connectionStatus === 'live') {
+      setServingCachedAt(null);
+    }
+  }, [connectionStatus]);
+
+  const handleEnableAlerts = useCallback(async () => {
+    setAlertsBusy(true);
+    try {
+      const result = await enableWicketPushAlerts(DEMO_MATCH_ID, auth?.token ?? null);
+      if (result.status === 'enabled') {
+        setAlertsEnabled(true);
+        showToast('Wicket push alerts enabled!');
+      } else {
+        showToast(result.message);
+      }
+    } finally {
+      setAlertsBusy(false);
+    }
+  }, [auth?.token, showToast]);
 
   const currentCycleBalls = useMemo(() => {
     if (!match) {
@@ -389,10 +444,24 @@ export function App() {
         connectionStatus={connectionStatus}
         user={auth?.user ?? null}
         simulating={simulating}
+        alertsEnabled={alertsEnabled}
+        alertsBusy={alertsBusy}
+        onEnableAlerts={() => void handleEnableAlerts()}
         onOpenAuth={() => setAuthModalOpen(true)}
         onLogout={handleLogout}
         onSimulate={(override) => void handleSimulate(override)}
       />
+
+      {(connectionStatus === 'offline' || servingCachedAt) && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-center text-xs font-medium text-amber-200"
+        >
+          Offline — showing cached scorecard
+          {servingCachedAt ? ` (updated ${formatRelativeTime(servingCachedAt)})` : ''}
+        </div>
+      )}
 
       {/* Toast notification */}
       {toast && (
