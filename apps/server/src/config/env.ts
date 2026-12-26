@@ -23,6 +23,7 @@ const envSchema = z.object({
   LLM_PROVIDER: z.enum(['groq', 'gemini', 'openai']).default('groq'),
   LLM_API_KEY: z.string().min(1).optional(),
   LLM_MODEL_FAST: z.string().min(1).default('llama-3.1-8b-instant'),
+  LLM_MODEL_ASK: z.string().min(1).default('llama-3.1-8b-instant'),
   LLM_TIMEOUT_MS: z.coerce.number().int().min(200).max(10000).default(1500),
   WEB_DIST_DIR: z.string().min(1).optional(),
 });

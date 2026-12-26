@@ -271,3 +271,25 @@ export const chatHistoryResponseSchema = z.object({
   messages: z.array(chatMessageSchema),
 });
 export type ChatHistoryResponse = z.infer<typeof chatHistoryResponseSchema>;
+
+export const askRequestSchema = z.object({
+  question: z
+    .string()
+    .trim()
+    .min(1, 'Question cannot be empty')
+    .max(300, 'Question must be 300 characters or fewer'),
+});
+export type AskRequest = z.infer<typeof askRequestSchema>;
+
+export const askResponseSchema = z.object({
+  answer: z.string(),
+});
+export type AskResponse = z.infer<typeof askResponseSchema>;
+
+export const inningsSummaryRecordSchema = z.object({
+  cycleId: z.number().int().positive(),
+  innings: z.union([z.literal(1), z.literal(2)]),
+  highlights: z.array(z.string()).length(3),
+  generatedAt: z.string(),
+});
+export type InningsSummaryRecord = z.infer<typeof inningsSummaryRecordSchema>;
