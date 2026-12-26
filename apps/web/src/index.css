@@ -1,1 +1,32 @@
 @import 'tailwindcss';
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scrollbar-color: #334155 #070b14;
+    scrollbar-width: thin;
+  }
+
+  body {
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes fadeInSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeInSlide 220ms ease-out;
+}
