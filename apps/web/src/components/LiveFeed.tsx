@@ -123,13 +123,19 @@ export function LiveFeed({ balls, loading, error, inningsSummary, onRetry }: Liv
                       <p className="animate-fade-in mt-1.5 text-sm leading-relaxed text-slate-300">
                         {ball.commentary}
                       </p>
-                    ) : (
+                    ) : Date.now() - Date.parse(ball.createdAt) < 10_000 ? (
                       <p
                         className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500"
                         aria-label="Generating commentary"
                       >
                         <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-slate-500" />
                         <span>Commentary incoming…</span>
+                      </p>
+                    ) : (
+                      <p className="mt-1.5 text-xs text-slate-500">
+                        {ball.isWicket
+                          ? `Wicket (${ball.wicketType ?? 'out'})`
+                          : `${ball.runsBatter + ball.runsExtras} run${ball.runsBatter + ball.runsExtras === 1 ? '' : 's'}${ball.extraType !== 'none' ? ` (${ball.extraType})` : ''}`}
                       </p>
                     )}
                   </div>

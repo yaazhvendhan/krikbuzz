@@ -31,12 +31,25 @@ export function ChatPanel({
 }: ChatPanelProps) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [banner, setBanner] = useState<{ kind: 'warning' | 'error'; text: string } | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setCooldownSeconds((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [cooldownSeconds]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -46,6 +59,9 @@ export function ChatPanel({
     }
     const trimmed = text.trim();
     if (!trimmed) {
+      return;
+    }
+    if (cooldownSeconds > 0) {
       return;
     }
     setBanner(null);
@@ -58,11 +74,7 @@ export function ChatPanel({
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 429) {
-          const waitHint = err.retryAfterSeconds ? ` Wait ${err.retryAfterSeconds}s.` : '';
-          setBanner({
-            kind: 'warning',
-            text: `Slow down — rate limit reached (5 msgs / 10s).${waitHint}`,
-          });
+          setCooldownSeconds(Math.max(1, err.retryAfterSeconds ?? 5));
         } else if (err.status === 422) {
           setBanner({
             kind: 'error',
@@ -164,22 +176,39 @@ export function ChatPanel({
       </div>
 
       <div className="border-t border-slate-800/80 p-3">
-        {banner && (
+        {cooldownSeconds > 0 ? (
           <div
-            role="alert"
-            className={`mb-2.5 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${
-              banner.kind === 'warning'
-                ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
-                : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
-            }`}
+            role="status"
+            aria-live="polite"
+            className="mb-2.5 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
           >
-            <AlertIcon
-              className={`mt-0.5 h-4 w-4 shrink-0 ${
-                banner.kind === 'warning' ? 'text-amber-400' : 'text-rose-400'
-              }`}
-            />
-            <span>{banner.text}</span>
+            <AlertIcon className="h-4 w-4 shrink-0 text-amber-400" />
+            <span className="tabular-nums sm:hidden">
+              Sending too fast — wait {cooldownSeconds}s to post again.
+            </span>
+            <span className="tabular-nums hidden sm:inline">
+              You&apos;re sending messages too fast — please wait {cooldownSeconds}s before posting
+              again.
+            </span>
           </div>
+        ) : (
+          banner && (
+            <div
+              role="alert"
+              className={`mb-2.5 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${
+                banner.kind === 'warning'
+                  ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+                  : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+              }`}
+            >
+              <AlertIcon
+                className={`mt-0.5 h-4 w-4 shrink-0 ${
+                  banner.kind === 'warning' ? 'text-amber-400' : 'text-rose-400'
+                }`}
+              />
+              <span>{banner.text}</span>
+            </div>
+          )
         )}
 
         {user ? (
@@ -203,11 +232,19 @@ export function ChatPanel({
             </div>
             <button
               type="submit"
-              disabled={sending || !text.trim()}
-              aria-label="Send chat message"
+              disabled={sending || cooldownSeconds > 0 || !text.trim()}
+              aria-label={
+                cooldownSeconds > 0
+                  ? `Wait ${cooldownSeconds} seconds before sending`
+                  : 'Send chat message'
+              }
               className="mb-4 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
-              <SendIcon />
+              {cooldownSeconds > 0 ? (
+                <span className="tabular-nums text-xs font-bold">{cooldownSeconds}s</span>
+              ) : (
+                <SendIcon />
+              )}
             </button>
           </form>
         ) : (

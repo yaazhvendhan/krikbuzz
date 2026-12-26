@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, askMatch } from '../lib/api.js';
 import {
+  getRankedVoices,
   getSpeechRecognitionCtor,
   isSpeechRecognitionSupported,
   isSpeechSynthesisSupported,
@@ -36,14 +37,38 @@ export function AskPanel({ matchId }: AskPanelProps) {
   const [error, setError] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [speakEnabled, setSpeakEnabled] = useState(false);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [selectedVoice, setSelectedVoice] = useState('');
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const speakEnabledRef = useRef(speakEnabled);
   speakEnabledRef.current = speakEnabled;
+  const selectedVoiceRef = useRef(selectedVoice);
+  selectedVoiceRef.current = selectedVoice;
 
   const speechSupported = isSpeechRecognitionSupported();
   const synthesisSupported = isSpeechSynthesisSupported();
+
+  useEffect(() => {
+    if (!synthesisSupported) {
+      return;
+    }
+    const loadVoices = () => {
+      const ranked = getRankedVoices();
+      setVoices(ranked);
+      if (ranked.length > 0) {
+        setSelectedVoice((prev) =>
+          prev && ranked.some((v) => v.name === prev) ? prev : (ranked[0]?.name ?? ''),
+        );
+      }
+    };
+    loadVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', loadVoices);
+    };
+  }, [synthesisSupported]);
 
   useEffect(() => {
     return () => {
@@ -66,7 +91,7 @@ export function AskPanel({ matchId }: AskPanelProps) {
       setItems((prev) => [...prev, { id: prev.length + 1, question: trimmed, answer, isRefusal }]);
       setQuestion('');
       if (speakEnabledRef.current) {
-        speakText(answer);
+        speakText(answer, selectedVoiceRef.current || undefined);
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -242,6 +267,30 @@ export function AskPanel({ matchId }: AskPanelProps) {
       </div>
 
       <div className="border-t border-slate-800/80 p-3">
+        {speakEnabled && voices.length > 1 && (
+          <div className="mb-2.5 flex items-center gap-2">
+            <label htmlFor="ask-voice-select" className="shrink-0 text-[11px] text-slate-400">
+              Voice
+            </label>
+            <select
+              id="ask-voice-select"
+              value={selectedVoice}
+              onChange={(e) => {
+                setSelectedVoice(e.target.value);
+                speakText('Voice updated.', e.target.value);
+              }}
+              className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 focus-visible:border-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/40"
+            >
+              {voices
+                .filter((v) => v.lang.toLowerCase().startsWith('en') || v.name === selectedVoice)
+                .map((v) => (
+                  <option key={`${v.name}-${v.lang}`} value={v.name}>
+                    {v.name} ({v.lang})
+                  </option>
+                ))}
+            </select>
+          </div>
+        )}
         {voiceNotice && (
           <div
             role="status"
