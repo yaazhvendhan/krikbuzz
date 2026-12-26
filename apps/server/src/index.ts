@@ -2,8 +2,14 @@ import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import { createPool } from './db/pool.js';
+import { AskService, createLlmAskFn } from './services/askService.js';
 import { ChatService } from './services/chatService.js';
+import { CommentaryService, createLlmCommentaryGenerator } from './services/commentaryService.js';
 import { createRedisLockClient, DemoSimulator } from './services/demoSimulator.js';
+import {
+  createLlmSummaryGenerator,
+  InningsSummaryService,
+} from './services/inningsSummaryService.js';
 import { MatchService } from './services/matchService.js';
 import { createLlmModerator, createModerationService } from './services/moderationService.js';
 import { PredictionService } from './services/predictionService.js';
@@ -49,6 +55,15 @@ async function main(): Promise<void> {
     timeoutMs: env.LLM_TIMEOUT_MS,
   });
 
+  const llmAsk = env.LLM_API_KEY
+    ? createLlmAskFn({
+        provider: env.LLM_PROVIDER,
+        apiKey: env.LLM_API_KEY,
+        model: env.LLM_MODEL_ASK,
+      })
+    : undefined;
+  const askService = pool ? new AskService({ pool, llmAsk }) : undefined;
+
   const app = await buildApp({
     logger: env.NODE_ENV !== 'test',
     serveStatic: env.NODE_ENV === 'production',
@@ -64,6 +79,7 @@ async function main(): Promise<void> {
     publishChatFrame: async (matchId, frame) => {
       await wsHub?.publish(matchId, frame);
     },
+    askService,
   });
 
   if (matchService && redis && pubSub) {
@@ -75,13 +91,58 @@ async function main(): Promise<void> {
     });
     await wsHub.start();
 
-    matchService.events.onBall((ball) => {
+    const commentaryGenerator = env.LLM_API_KEY
+      ? createLlmCommentaryGenerator({
+          provider: env.LLM_PROVIDER,
+          apiKey: env.LLM_API_KEY,
+          model: env.LLM_MODEL_FAST,
+          timeoutMs: 3000,
+        })
+      : undefined;
+    const commentaryService = pool
+      ? new CommentaryService({
+          pool,
+          generator: commentaryGenerator,
+          publishCommentary: async (frame) => {
+            await wsHub?.publish(frame.matchId, frame);
+          },
+          timeoutMs: 3000,
+          logger: app.log,
+        })
+      : undefined;
+
+    const summaryGenerator = env.LLM_API_KEY
+      ? createLlmSummaryGenerator({
+          provider: env.LLM_PROVIDER,
+          apiKey: env.LLM_API_KEY,
+          model: env.LLM_MODEL_ASK,
+        })
+      : undefined;
+    const inningsSummaryService = pool
+      ? new InningsSummaryService({
+          pool,
+          generator: summaryGenerator,
+          publishSummary: async (frame) => {
+            await wsHub?.publish(frame.matchId, frame);
+          },
+          logger: app.log,
+        })
+      : undefined;
+
+    matchService.events.onBall((ball, context) => {
+      // Publish ball immediately BEFORE kicking off any async AI work.
       void wsHub?.publish(ball.matchId, ball).catch((err: unknown) => {
         app.log.error(
           { err, matchId: ball.matchId, seq: ball.seq },
           'Failed to publish ball frame',
         );
       });
+
+      commentaryService?.trigger(ball);
+
+      if (context.isInningsComplete) {
+        inningsSummaryService?.trigger(ball.matchId, ball.cycleId, ball.innings);
+      }
     });
 
     matchService.events.onMatchReset((event) => {

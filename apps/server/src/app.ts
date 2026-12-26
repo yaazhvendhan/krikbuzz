@@ -6,10 +6,12 @@ import type { ChatFrame } from '@krikbuzz/shared';
 import { healthResponseSchema, type HealthResponse } from '@krikbuzz/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { QueryExecutor } from './db/pool.js';
+import { registerAskRoutes } from './routes/ask.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerChatRoutes } from './routes/chat.js';
 import { registerMatchRoutes } from './routes/matches.js';
 import { registerPredictionRoutes } from './routes/predictions.js';
+import type { AskService } from './services/askService.js';
 import type { ChatService } from './services/chatService.js';
 import type { MatchService } from './services/matchService.js';
 import type { ModerationService } from './services/moderationService.js';
@@ -29,6 +31,7 @@ export interface BuildAppOptions {
   chatRateLimiter?: SlidingWindowRateLimiter;
   moderationService?: ModerationService;
   publishChatFrame?: (matchId: string, frame: ChatFrame) => Promise<void>;
+  askService?: AskService;
 }
 
 const DEFAULT_WEB_DIST_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -87,6 +90,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       jwtSecret: options.jwtSecret,
       publishChatFrame: options.publishChatFrame,
     });
+  }
+
+  if (options.askService) {
+    await registerAskRoutes(app, { askService: options.askService });
   }
 
   const webDistDir = options.webDistDir ?? DEFAULT_WEB_DIST_DIR;
