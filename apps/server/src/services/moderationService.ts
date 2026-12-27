@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { completeChat, type LlmFallbackProviderConfig } from './llmClient.js';
 
 export const DEFAULT_MODERATION_TIMEOUT_MS = 1500;
 
@@ -8,13 +9,18 @@ export const moderationVerdictSchema = z.object({
 });
 export type ModerationVerdict = z.infer<typeof moderationVerdictSchema>;
 
-export type LlmProvider = 'groq' | 'gemini' | 'openai';
+export type LlmProvider = 'groq' | 'gemini' | 'openai' | 'openrouter';
 
 export interface LlmModerationConfig {
   provider: LlmProvider;
   apiKey: string;
   model: string;
   timeoutMs?: number;
+  fallbackModels?: ReadonlyArray<string>;
+  fallbackProvider?: LlmFallbackProviderConfig;
+  logger?: {
+    warn: (obj: Record<string, unknown>, msg: string) => void;
+  };
 }
 
 export type LlmModeratorFn = (text: string) => Promise<ModerationVerdict>;
@@ -67,61 +73,25 @@ export function runLocalModerationFilter(text: string): ModerationVerdict {
   return { allowed: true, reason: 'ok' };
 }
 
-function getChatCompletionsUrl(provider: LlmProvider): string {
-  switch (provider) {
-    case 'groq':
-      return 'https://api.groq.com/openai/v1/chat/completions';
-    case 'openai':
-      return 'https://api.openai.com/v1/chat/completions';
-    case 'gemini':
-      return 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
-  }
-}
-
 export function createLlmModerator(config: LlmModerationConfig): LlmModeratorFn {
   const timeoutMs = config.timeoutMs ?? DEFAULT_MODERATION_TIMEOUT_MS;
-  const endpoint = getChatCompletionsUrl(config.provider);
 
   return async (text: string): Promise<ModerationVerdict> => {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: config.model,
-        temperature: 0,
-        ...(config.provider === 'groq' && config.model.startsWith('openai/gpt-oss-')
-          ? { reasoning_effort: 'low' }
-          : {}),
-        response_format: { type: 'json_object' },
-        messages: [
-          {
-            role: 'system',
-            content:
-              'You are a strict live-sports chat moderator. Allow normal cricket banter, cheering, and friendly criticism of play. Block abuse, slurs, harassment, threats, sexual content, and hate speech. Respond ONLY with JSON: {"allowed": boolean, "reason": string}.',
-          },
-          {
-            role: 'user',
-            content: JSON.stringify({ message: text }),
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
+    const rawContent = await completeChat({
+      provider: config.provider,
+      apiKey: config.apiKey,
+      model: config.model,
+      temperature: 0,
+      timeoutMs,
+      jsonMode: true,
+      priority: 'high',
+      fallbackModels: config.fallbackModels,
+      fallbackProvider: config.fallbackProvider,
+      logger: config.logger,
+      systemPrompt:
+        'You are a strict live-sports chat moderator. Allow normal cricket banter, cheering, and friendly criticism of play. Block abuse, slurs, harassment, threats, sexual content, and hate speech. Respond ONLY with JSON: {"allowed": boolean, "reason": string}.',
+      userContent: JSON.stringify({ message: text }),
     });
-
-    if (!response.ok) {
-      throw new Error(`LLM moderation HTTP ${response.status}`);
-    }
-
-    const payload = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const rawContent = payload.choices?.[0]?.message?.content;
-    if (!rawContent) {
-      throw new Error('LLM moderation returned empty content');
-    }
 
     const parsedJson: unknown = JSON.parse(rawContent);
     return moderationVerdictSchema.parse(parsedJson);
