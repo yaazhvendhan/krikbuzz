@@ -10,6 +10,7 @@
     "test": "vitest run",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
+    "db:clean-test-data": "tsx src/db/cleanTestData.ts",
     "start": "node dist/index.js"
   },
   "dependencies": {
