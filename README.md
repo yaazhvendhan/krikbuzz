@@ -1,46 +1,44 @@
 # Krikbuzz Live
 
-A real-time, mobile-first cricket match centre with sub-second ball-by-ball WebSocket streaming, zero-drop reconnect replay, over-by-over predictions, moderated fan chat, and grounded AI commentary & Q&A.
+A real-time, mobile-first cricket match centre inspired by Cricbuzz and ESPNcricinfo, featuring sub-second ball-by-ball WebSocket streaming, zero-drop reconnect replay, over-by-over predictions, moderated fan chat, grounded AI commentary & Q&A, and a 2-replica production stack behind Caddy TLS.
 
-- **Live URL:** `https://<YOUR-DEPLOYED-HOST>` *(update after PR #2 deployment)*
-- **Architecture Deep Dive:** See [`ARCHITECTURE.md`](./ARCHITECTURE.md)
-- **Exact API & WS Contract:** See [`docs/SPEC.md`](./docs/SPEC.md)
-- **AI Usage Log:** See [`docs/AI_USAGE_LOG.md`](./docs/AI_USAGE_LOG.md)
+- **Live URL:** `https://<YOUR-AZURE-DOMAIN>` *(populate after deploying `docker-compose.prod.yml`)*
+- **Architecture Deep Dive:** [`ARCHITECTURE.md`](./ARCHITECTURE.md)
+- **Exact API & WS Contract:** [`docs/SPEC.md`](./docs/SPEC.md)
+- **AI Usage Log:** [`docs/AI_USAGE_LOG.md`](./docs/AI_USAGE_LOG.md)
 
 ---
 
-## Test Accounts (Seeded on Live Environment)
+## Test Accounts (Seeded)
 
 | Role | Email | Password | Capabilities |
 | :--- | :--- | :--- | :--- |
 | **Fan** | `fan@krikbuzz.live` | `FanPass123!` | Watch live, predict overs, chat, Ask the Match, push alerts |
 | **Admin** | `admin@krikbuzz.live` | `AdminPass123!` | All fan features + `POST /api/matches/:id/simulate` |
 
-*(You can also sign up a fresh fan account via the UI or `POST /api/auth/signup`.)*
+*(You can also register a fresh fan account via the UI or `POST /api/auth/signup`; client-supplied roles are ignored and always default to `fan`.)*
 
 ---
 
-## Feature Checklist
+## Feature Status Matrix
 
-### Mandatory
-- [x] **M1 Auth & Roles:** JWT Bearer signup/login; `fan` and `admin` roles enforced server-side (`401`/`403`).
-- [x] **M2 Live Feed & Scorecard:** Monotonically sequenced balls, legal-ball overs calculation, accurate runs/wickets/run-rate.
-- [x] **M3 Realtime & Replay:** Native `/ws` hub with `< 1s` fan-out across 50+ concurrent clients and zero-drop `since=<seq>` replay-before-live buffer.
-- [x] **M4 Predictions & Leaderboard:** Server-locked on over start, DB-enforced single prediction per fan per over, automatic end-of-over scoring (`10` exact / `3` adjacent / `0` otherwise), live leaderboard.
-- [x] **M5 Fan Chat:** Real-time match chat, Redis sliding-window rate limit (`5 msgs / 10s` -> `429`), two-stage AI moderation (`422`).
-- [x] **M6 AI Features:** Non-blocking async one-line ball commentary (with template fallback) and SQL-grounded "Ask the Match" with strict refusal guardrails.
-- [x] **M7 Product Quality:** Mobile-first responsive UI, loading/empty/error states, keyboard navigation, and `aria-live` announcements.
+### Mandatory (`M1`–`M7`)
+- [x] **M1 Auth & Roles:** `bcryptjs` password hashing + `HS256` JWT Bearer auth; `fan`/`admin` RBAC enforced server-side (`401`/`403`).
+- [x] **M2 Live Feed & Scorecard:** Pure deterministic scoring engine handling wides, no-balls, byes, leg-byes, wickets, `X.Y` overs, run rate, innings transitions, and monotonic `BIGSERIAL seq`.
+- [x] **M3 Realtime & Replay:** Native `ws` hub at `/ws?matchId=<id>&since=<seq>` with `< 1s` fan-out across 50+ clients, ping/pong heartbeat cleanup, and zero-drop replay-before-live buffer.
+- [x] **M4 Predictions & Leaderboard:** Server-side over lock (`409`), DB composite `UNIQUE` constraint (`23505 -> 409`), atomic CTE scoring (`10` exact / `3` adjacent / `0` otherwise), and live `leaderboard_update` pushes.
+- [x] **M5 Fan Chat:** Atomic Redis Lua sliding-window rate limit (`5 msgs / 10s` -> `429` + `Retry-After`) executed before two-stage local + LLM moderation (`422`), persisted and fanned out over WS.
+- [x] **M6 AI Features:** Non-blocking commentary (compact ball JSON, `max_tokens: 60`, 6-template fallback per outcome with `run_out` safety, audience gate & priority cooldown) plus SQL-snapshot grounded `POST /api/matches/:id/ask` with explicit refusal.
+- [x] **M7 Product Quality:** Editorial light mobile-first UI (`#009270` navbar, `tabular-nums`, viewport-fitting `Chat`/`Ask` panels with smart auto-scroll), React `ErrorBoundary`, loading/empty/error states, keyboard tab navigation, and `aria-live="polite"` announcements.
 
-### Good to Have
-- [x] **G1 Multi-Instance WS Scaling:** 2 server instances synced via Redis Pub/Sub with distributed simulator leader lock.
-- [x] **G2 AI Innings Summary:** Automated 3-highlight grounded summary generated at the end of each innings.
+### Good to Have (`G1`–`G2`)
+- [x] **G1 Multi-Instance WS Scaling:** 2 Node.js Fastify + `ws` replicas behind Caddy synced via Redis Pub/Sub (`match:<id>`), distributed simulator lock (`SET sim:demo:lock NX PX 4500`), and Redis-backed audience tracking (`match:active:<id>`).
+- [x] **G2 AI Innings Summary:** Async 3-highlight grounded summary persisted to `matches.innings_summary` and broadcast via `{ type: "innings_summary" }`.
 
 ### Bonus
-- [x] **Wicket Push Notifications:** VAPID Web Push alerts triggered on wickets.
-- [x] **Offline PWA Scorecard:** Installable PWA with Workbox caching and offline cached scorecard banner.
-- [x] **Voice "Ask the Match":** Browser Web Speech API voice input and optional spoken answer readout.
-
-*(Check off each box as its corresponding PR merges to `main`.)*
+- [x] **Wicket Push Notifications:** VAPID `web-push` endpoints (`GET /api/push/vapid-public-key`, `POST /api/matches/:id/push-subscribe`), async wicket dispatch with `404`/`410` stale-subscription pruning, and UI toggle.
+- [x] **Offline PWA Scorecard:** `vite-plugin-pwa` manifest, icons, `sw-push.js`, Workbox `NetworkFirst` match/ball API caching, and `localStorage` offline scorecard banner.
+- [x] **Voice "Ask the Match":** Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`) mic input and optional ranked `speechSynthesis` readout with graceful unsupported-browser fallback.
 
 ---
 
@@ -49,50 +47,99 @@ A real-time, mobile-first cricket match centre with sub-second ball-by-ball WebS
 ### Prerequisites
 - Node.js `>= 20`
 - `pnpm >= 9`
-- PostgreSQL `>= 15` (local or Docker)
-- Redis `>= 7` (local or Docker)
+- Docker (for PostgreSQL 16 + Redis 7) or local PostgreSQL `>= 15` & Redis `>= 7`
 
 ### Steps
 1. **Clone and install dependencies:**
    ```bash
    git clone <YOUR_REPO_URL>
-   cd krikbuzz-live
+   cd krikbuzz
    pnpm install
    ```
 2. **Configure environment variables:**
    ```bash
    cp .env.example .env
-   # Fill in DATABASE_URL, REDIS_URL, JWT_SECRET, LLM_API_KEY, and VAPID keys
+   # Fill in JWT_SECRET, LLM_API_KEY (plus optional LLM_FALLBACK_*), and VAPID keys
    ```
-3. **Run database migrations & seed demo match + test users:**
+3. **Start PostgreSQL and Redis:**
    ```bash
-   DOTENV_CONFIG_PATH="$PWD/.env" pnpm --filter @krikbuzz/server db:migrate
-   DOTENV_CONFIG_PATH="$PWD/.env" pnpm --filter @krikbuzz/server db:seed
+   docker compose up -d
    ```
-4. **Start development servers:**
+4. **Run migrations & seed demo match + test users:**
+   ```bash
+   pnpm --filter @krikbuzz/server db:migrate
+   pnpm --filter @krikbuzz/server db:seed
+   ```
+5. **Start development servers:**
    ```bash
    pnpm dev
    ```
    - Backend + WS: `http://localhost:4000` (`ws://localhost:4000/ws`)
    - Frontend dev server: `http://localhost:5173` (proxies `/api` and `/ws` to `:4000`)
 
+   To preview the single-origin production bundle locally:
+   ```bash
+   pnpm build
+   NODE_ENV=production node apps/server/dist/index.js
+   ```
+
 ---
 
-## Verification & Load Testing
+## Production Docker / Azure Deployment
+
+[`docker-compose.prod.yml`](./docker-compose.prod.yml) runs `postgres:16-alpine`, `redis:7-alpine`, **2 app replicas** (`server1`, `server2` built from [`Dockerfile`](./Dockerfile)), and `caddy:2-alpine` using [`Caddyfile`](./Caddyfile) with automatic TLS and `json-file` log rotation (`10m × 3` files per service).
+
+1. **Populate `.env` on the Azure VM** with `DOMAIN`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `SEED_*`, `LLM_*` (including optional `LLM_FALLBACK_MODELS` / `LLM_FALLBACK_PROVIDER`), and `VAPID_*`.
+2. **Build and launch the stack:**
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d --build
+   ```
+3. **Run migrations & seed inside `server1`:**
+   ```bash
+   docker compose -f docker-compose.prod.yml exec server1 node apps/server/dist/db/migrate.js
+   docker compose -f docker-compose.prod.yml exec server1 node apps/server/dist/db/seed.js
+   ```
+4. **Optional — prune synthetic test accounts/messages after running contract tests:**
+   ```bash
+   pnpm --filter @krikbuzz/server db:clean-test-data -- --dry-run
+   pnpm --filter @krikbuzz/server db:clean-test-data
+   ```
+
+---
+
+## Verification & Contract Testing
 
 ```bash
-# Static checks & unit/integration tests
+pnpm build
 pnpm typecheck
 pnpm lint
 pnpm test
 
-# Run full contract + 50-client WS latency benchmark against deployed live URL
-TARGET_URL=https://<YOUR-DEPLOYED-HOST> SEED_ADMIN_PASSWORD=<ADMIN_PASS> pnpm test:contract
+# Run full live contract + 50-client WS load benchmark against deployed URL
+TARGET_URL=https://<YOUR-AZURE-DOMAIN> SEED_ADMIN_PASSWORD=<ADMIN_PASS> pnpm test:contract
 ```
 
-### Latest Verified Contract & Load Run
+### Live Verification & Benchmark Results
 
-Executed against local full-stack (`http://127.0.0.1:4000`, Postgres 16 + Redis 7 + Fastify + `ws` + demo simulator; re-run against the public cloud URL after deployment):
+#### Azure Production Run *(update after deploy)*
+- **Target URL:** `https://<YOUR-AZURE-DOMAIN>`
+- **WS Fan-out Spread (50 clients × 10 balls):** `min=TBD | p50=TBD | p95=TBD | max=TBD`
+- **Reconnect Replay:** `TBD (0 gaps, 0 duplicates)`
+
+| Test | Check | Status | Detail |
+| :--- | :--- | :--- | :--- |
+| `T01` | Health Endpoint | _TBD_ | — |
+| `T02` | Auth & RBAC | _TBD_ | — |
+| `T03` | Ball Feed `?since=` | _TBD_ | — |
+| `T04` | 50-Client WS Fan-out (10 balls) | _TBD_ | — |
+| `T05` | Reconnect Replay (12s wait) | _TBD_ | — |
+| `T06` | Prediction Lock & 5x Race | _TBD_ | — |
+| `T07` | Chat Rate Limit (5/10s) | _TBD_ | — |
+| `T08` | Chat Moderation (`422`) | _TBD_ | — |
+| `T09` | Ask Grounding & Refusal | _TBD_ | — |
+| `T10` | Non-Blocking AI Commentary | _TBD_ | — |
+
+#### Baseline Local Full-Stack Run (`http://127.0.0.1:4000`, Postgres 16 + Redis 7)
 
 | Test | Check | Result | Detail |
 | :--- | :--- | :--- | :--- |
@@ -107,10 +154,8 @@ Executed against local full-stack (`http://127.0.0.1:4000`, Postgres 16 + Redis 
 | `T09` | Ask Grounding & Refusal | PASS | Top scorer `"S. Gill" (15 runs)` matched; 1983 WC refused |
 | `T10` | Non-Blocking AI Commentary | PASS | `simulate+ball=15.8ms` (`< 1000ms`), `asyncCommentaryPatch=true` |
 
-**Summary:** `10/10 passed` — WS fan-out spread across 50 concurrent clients × 10 consecutive balls: `min=1.0ms | p50=1.3ms | p95=2.3ms | max=2.3ms` (well under the `1000ms` SLA).
-
 ---
 
 ## AI Usage Summary
 
-AI coding agents were used as structured implementation assistants under strict repository specifications (`AGENTS.md`, `docs/SPEC.md`, `docs/PR_ROADMAP.md`). Every PR was diff-reviewed line by line, verified against automated unit/contract tests, and logged with manual fixes in [`docs/AI_USAGE_LOG.md`](./docs/AI_USAGE_LOG.md).
+AI coding agents were used as structured implementation assistants under [`AGENTS.md`](./AGENTS.md), [`docs/SPEC.md`](./docs/SPEC.md), and [`CONTRIBUTING.md`](./CONTRIBUTING.md). Every PR was diff-reviewed, verified with automated unit/integration/contract checks, and documented with concrete bug catches and redesign decisions in [`docs/AI_USAGE_LOG.md`](./docs/AI_USAGE_LOG.md).
