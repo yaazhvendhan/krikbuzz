@@ -2,13 +2,24 @@
 
 @layer base {
   html {
-    color-scheme: dark;
-    scrollbar-color: #334155 #070b14;
+    color-scheme: light;
+    scrollbar-color: #cbd5e1 #f2f4f7;
     scrollbar-width: thin;
   }
 
   body {
+    font-family:
+      Inter,
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      'Segoe UI',
+      Roboto,
+      sans-serif;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    background-color: #f2f4f7;
+    color: #111827;
   }
 }
 
@@ -19,7 +30,7 @@
 @keyframes fadeInSlide {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-3px);
   }
   to {
     opacity: 1;
@@ -28,5 +39,5 @@
 }
 
 .animate-fade-in {
-  animation: fadeInSlide 220ms ease-out;
+  animation: fadeInSlide 180ms ease-out;
 }
