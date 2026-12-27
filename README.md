@@ -2,10 +2,20 @@
 
 A real-time, mobile-first cricket match centre inspired by Cricbuzz and ESPNcricinfo, featuring sub-second ball-by-ball WebSocket streaming, zero-drop reconnect replay, over-by-over predictions, moderated fan chat, grounded AI commentary & Q&A, and a 2-replica production stack behind Caddy TLS.
 
-- **Live URL:** `https://<YOUR-AZURE-DOMAIN>` *(populate after deploying `docker-compose.prod.yml`)*
+- **Live URL:** `https://krikbuzz.austriaeast.cloudapp.azure.com`
 - **Architecture Deep Dive:** [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 - **Exact API & WS Contract:** [`docs/SPEC.md`](./docs/SPEC.md)
 - **AI Usage Log:** [`docs/AI_USAGE_LOG.md`](./docs/AI_USAGE_LOG.md)
+
+---
+
+## Live Production Deployment
+
+- **Hosting / Infra:** Azure VM (`Standard_B2ls_v2`, 2 vCPU / 4 GiB RAM, Ubuntu 24.04 LTS, `Austria East`) running [`docker-compose.prod.yml`](./docker-compose.prod.yml):
+  - `caddy:2-alpine` reverse proxy with automatic Let's Encrypt HTTPS/TLS and WebSocket upgrade
+  - 2 stateless Node.js API/WS replicas (`server1`, `server2`) backed by Redis Pub/Sub and distributed simulator leader lock
+  - `postgres:16-alpine` and `redis:7-alpine`
+- **LLM Strategy:** Gemini primary (`gemini-3.1-flash-lite` for fast commentary/moderation, `gemini-3.5-flash-lite` for grounded `/ask`, with primary-provider fallback models) + Groq secondary failover (`openai/gpt-oss-120b`), plus deterministic template fallback so ball broadcasts are never blocked by LLM latency or rate limits.
 
 ---
 
@@ -96,13 +106,12 @@ A real-time, mobile-first cricket match centre inspired by Cricbuzz and ESPNcric
    ```
 3. **Run migrations & seed inside `server1`:**
    ```bash
-   docker compose -f docker-compose.prod.yml exec server1 node apps/server/dist/db/migrate.js
-   docker compose -f docker-compose.prod.yml exec server1 node apps/server/dist/db/seed.js
+   docker compose -f docker-compose.prod.yml exec server1 node /app/apps/server/dist/db/migrate.js
+   docker compose -f docker-compose.prod.yml exec server1 node /app/apps/server/dist/db/seed.js
    ```
 4. **Optional — prune synthetic test accounts/messages after running contract tests:**
    ```bash
-   pnpm --filter @krikbuzz/server db:clean-test-data -- --dry-run
-   pnpm --filter @krikbuzz/server db:clean-test-data
+   docker compose -f docker-compose.prod.yml exec server1 node /app/apps/server/dist/db/cleanTestData.js
    ```
 
 ---
@@ -116,28 +125,28 @@ pnpm lint
 pnpm test
 
 # Run full live contract + 50-client WS load benchmark against deployed URL
-TARGET_URL=https://<YOUR-AZURE-DOMAIN> SEED_ADMIN_PASSWORD=<ADMIN_PASS> pnpm test:contract
+TARGET_URL=https://krikbuzz.austriaeast.cloudapp.azure.com SEED_ADMIN_PASSWORD='<your-admin-password>' pnpm test:contract
 ```
 
 ### Live Verification & Benchmark Results
 
-#### Azure Production Run *(update after deploy)*
-- **Target URL:** `https://<YOUR-AZURE-DOMAIN>`
-- **WS Fan-out Spread (50 clients × 10 balls):** `min=TBD | p50=TBD | p95=TBD | max=TBD`
-- **Reconnect Replay:** `TBD (0 gaps, 0 duplicates)`
+#### Azure Production Run (`https://krikbuzz.austriaeast.cloudapp.azure.com`, live HTTPS/WSS)
+- **Result:** `10/10 passed`
+- **WS Fan-out Spread (50 clients × 10 balls):** `min=2.3ms | p50=8.5ms | p95=206.0ms | max=206.0ms` (well under the `1,000ms` SLA)
+- **Reconnect Replay:** 9 balls replayed (`seq 590..598`), `0 gaps`, `0 dupes`
 
 | Test | Check | Status | Detail |
 | :--- | :--- | :--- | :--- |
-| `T01` | Health Endpoint | _TBD_ | — |
-| `T02` | Auth & RBAC | _TBD_ | — |
-| `T03` | Ball Feed `?since=` | _TBD_ | — |
-| `T04` | 50-Client WS Fan-out (10 balls) | _TBD_ | — |
-| `T05` | Reconnect Replay (12s wait) | _TBD_ | — |
-| `T06` | Prediction Lock & 5x Race | _TBD_ | — |
-| `T07` | Chat Rate Limit (5/10s) | _TBD_ | — |
-| `T08` | Chat Moderation (`422`) | _TBD_ | — |
-| `T09` | Ask Grounding & Refusal | _TBD_ | — |
-| `T10` | Non-Blocking AI Commentary | _TBD_ | — |
+| `T01` | Health Endpoint | PASS | HTTP `200` (`status="ok"`) |
+| `T02` | Auth & RBAC | PASS | `unauth=401`, `fan=403`, `admin=201` (`313.7ms`) |
+| `T03` | Ball Feed `?since=` | PASS | Strictly ascending sequence ordering |
+| `T04` | 50-Client WS Fan-out (10 balls) | PASS | `min=2.3ms \| p50=8.5ms \| p95=206.0ms \| max=206.0ms` |
+| `T05` | Reconnect Replay (12s disconnect) | PASS | 9 balls replayed (`seq 590..598`), `0 gaps`, `0 dupes` |
+| `T06` | Prediction Lock & 5x Parallel Race | PASS | Started over locked (`409`); 5x concurrent => `1x201`, `4x409` |
+| `T07` | Chat Rate Limit (5/10s) | PASS | `[201, 201, 201, 201, 201, 429]` |
+| `T08` | Chat Moderation | PASS | HTTP `422` with zero leak to WS subscribers or chat history |
+| `T09` | Grounded `/ask` & Refusal | PASS | Matched live top batter stats; refused out-of-scope query (1983 World Cup) |
+| `T10` | Non-Blocking AI Commentary | PASS | `simulate+ball=313.7ms` (`< 1000ms`), `asyncCommentaryPatch=true` |
 
 #### Baseline Local Full-Stack Run (`http://127.0.0.1:4000`, Postgres 16 + Redis 7)
 

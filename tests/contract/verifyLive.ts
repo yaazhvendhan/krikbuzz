@@ -369,9 +369,10 @@ async function main(): Promise<void> {
     const reconnected = await openWs(disconnectedAtSeq);
     const seen: number[] = [];
     let liveBallSeq: number | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const done = new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(
+        timer = setTimeout(
           () => reject(new Error(`Replay timed out; got ${seen.join(',')}`)),
           6000,
         );
@@ -394,6 +395,7 @@ async function main(): Promise<void> {
       liveBallSeq = liveBall.seq;
       if (seen.includes(liveBallSeq)) {
         // Already arrived before liveBallSeq assignment
+        clearTimeout(timer);
       } else {
         await done;
       }
@@ -414,6 +416,7 @@ async function main(): Promise<void> {
       }
       return `replayed ${seen.length} balls (seq ${seen[0]}..${seen.at(-1)}), 0 gaps, 0 dupes`;
     } finally {
+      clearTimeout(timer);
       reconnected.terminate();
     }
   });
