@@ -11,7 +11,10 @@ interface LiveFeedProps {
 }
 
 function cleanCommentaryText(text: string): string {
-  return text.replace(/\brun_out\b/g, 'run out').replace(/\bhit_wicket\b/g, 'hit wicket');
+  return text.replace(
+    /\b(run_out|hit_wicket|caught_and_bowled|obstructing_the_field|timed_out|retired_out)\b/g,
+    (match) => match.replace(/_/g, ' '),
+  );
 }
 
 export function LiveFeed({ balls, loading, error, inningsSummary, onRetry }: LiveFeedProps) {
