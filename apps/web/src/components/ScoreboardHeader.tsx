@@ -1,6 +1,6 @@
 import type { AuthUser, BallPayload, MatchSummary, SimulateBallRequest } from '@krikbuzz/shared';
 import { useState } from 'react';
-import { getDeliveryBadge } from '../lib/ballFormat.js';
+import { formatOversRemainingBalls, getDeliveryBadge } from '../lib/ballFormat.js';
 import type { ConnectionStatus } from '../lib/wsClient.js';
 import { BellIcon } from './Icons.js';
 
@@ -19,29 +19,29 @@ interface ScoreboardHeaderProps {
   onSimulate: (override?: SimulateBallRequest) => void;
 }
 
-const STATUS_BADGE: Record<
+const STATUS_META: Record<
   ConnectionStatus,
   { label: string; dotClass: string; pillClass: string }
 > = {
   live: {
-    label: 'Live',
-    dotClass: 'bg-emerald-400 animate-pulse',
-    pillClass: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30',
+    label: 'LIVE',
+    dotClass: 'bg-white animate-pulse',
+    pillClass: 'bg-[#DC2626] text-white',
   },
   connecting: {
-    label: 'Connecting',
-    dotClass: 'bg-amber-400 animate-pulse',
-    pillClass: 'bg-amber-500/15 text-amber-300 ring-amber-500/30',
+    label: 'CONNECTING',
+    dotClass: 'bg-amber-200 animate-pulse',
+    pillClass: 'bg-amber-700/80 text-white',
   },
   reconnecting: {
-    label: 'Reconnecting…',
-    dotClass: 'bg-amber-400 animate-pulse',
-    pillClass: 'bg-amber-500/15 text-amber-300 ring-amber-500/30',
+    label: 'RECONNECTING',
+    dotClass: 'bg-amber-200 animate-pulse',
+    pillClass: 'bg-amber-700/80 text-white',
   },
   offline: {
-    label: 'Offline',
-    dotClass: 'bg-rose-400',
-    pillClass: 'bg-rose-500/15 text-rose-300 ring-rose-500/30',
+    label: 'OFFLINE',
+    dotClass: 'bg-slate-200',
+    pillClass: 'bg-slate-800/80 text-white',
   },
 };
 
@@ -60,7 +60,7 @@ export function ScoreboardHeader({
   onSimulate,
 }: ScoreboardHeaderProps) {
   const [simMenuOpen, setSimMenuOpen] = useState(false);
-  const status = STATUS_BADGE[connectionStatus];
+  const status = STATUS_META[connectionStatus];
   const battingTeam = match ? (match.currentInnings === 1 ? match.teamA : match.teamB) : '';
   const bowlingTeam = match ? (match.currentInnings === 1 ? match.teamB : match.teamA) : '';
 
@@ -68,28 +68,51 @@ export function ScoreboardHeader({
     match && match.scoreboard.target !== null
       ? Math.max(0, match.scoreboard.target - match.scoreboard.runs)
       : null;
+  const ballsRemaining = match
+    ? formatOversRemainingBalls(match.scoreboard.overs, match.oversLimit)
+    : 0;
+
+  let chaseLine: { text: string; toneClass: string } | null = null;
+  if (match && match.scoreboard.target !== null && needsRuns !== null) {
+    if (needsRuns <= 0) {
+      chaseLine = {
+        text: `${battingTeam} won the match`,
+        toneClass: 'text-[#009270]',
+      };
+    } else if (match.status === 'completed') {
+      chaseLine = {
+        text: `${bowlingTeam} won by ${needsRuns - 1} run${needsRuns - 1 === 1 ? '' : 's'}`,
+        toneClass: 'text-[#DC2626]',
+      };
+    } else {
+      chaseLine = {
+        text: `${battingTeam} need ${needsRuns} run${needsRuns === 1 ? '' : 's'} in ${ballsRemaining} ball${ballsRemaining === 1 ? '' : 's'}`,
+        toneClass: ballsRemaining <= 6 ? 'text-[#DC2626]' : 'text-[#009270]',
+      };
+    }
+  }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#070b14]/90 backdrop-blur-md">
-      <div className="mx-auto max-w-6xl px-4 py-3">
-        {/* Top bar: brand + status + auth */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500 text-xs font-black text-slate-950">
+    <header className="sticky top-0 z-30 shadow-xs">
+      {/* Solid turf-green broadcast navbar */}
+      <div className="bg-[#009270] text-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white text-xs font-black tracking-tight text-[#009270]">
               KB
             </span>
             <span className="truncate text-sm font-bold tracking-tight text-white sm:text-base">
               Krikbuzz Live
             </span>
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ring-1 ring-inset ${status.pillClass}`}
+              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider ${status.pillClass}`}
             >
               <span className={`h-1.5 w-1.5 rounded-full ${status.dotClass}`} aria-hidden="true" />
               {status.label}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={onEnableAlerts}
@@ -97,15 +120,15 @@ export function ScoreboardHeader({
               aria-pressed={alertsEnabled}
               aria-label={alertsEnabled ? 'Wicket Alerts On' : 'Enable Wicket Alerts'}
               title={alertsEnabled ? 'Wicket alerts enabled' : 'Enable Wicket Alerts'}
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:w-auto sm:gap-1 sm:px-2.5 sm:text-xs sm:font-medium ${
                 alertsEnabled
-                  ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-inset ring-emerald-500/30'
-                  : 'border border-slate-700 text-slate-300 hover:border-emerald-500/40 hover:text-white disabled:opacity-60'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-black/15 text-white hover:bg-black/25 disabled:opacity-60'
               }`}
             >
-              <BellIcon className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">
-                {alertsEnabled ? 'Alerts On' : alertsBusy ? 'Enabling…' : 'Enable Wicket Alerts'}
+              <BellIcon className="h-4 w-4 shrink-0" />
+              <span className="hidden md:inline">
+                {alertsEnabled ? 'Alerts On' : alertsBusy ? 'Enabling…' : 'Alerts'}
               </span>
             </button>
 
@@ -117,12 +140,12 @@ export function ScoreboardHeader({
                   disabled={simulating}
                   aria-expanded={simMenuOpen}
                   aria-label="Simulate delivery"
-                  className="rounded-lg bg-indigo-500/20 px-2.5 py-1 text-xs font-semibold text-indigo-300 ring-1 ring-inset ring-indigo-500/40 transition hover:bg-indigo-500/30 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                  className="h-8 rounded-md bg-white/15 px-2.5 text-xs font-semibold text-white transition hover:bg-white/25 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   {simulating ? 'Bowling…' : 'Simulate'}
                 </button>
                 {simMenuOpen && (
-                  <div className="absolute right-0 mt-1.5 w-36 rounded-xl border border-slate-700 bg-slate-900 p-1.5 shadow-xl">
+                  <div className="absolute right-0 z-40 mt-1.5 w-36 rounded-lg border border-slate-200 bg-white p-1 text-[#111827] shadow-lg">
                     {[
                       { label: 'Auto Delivery', override: undefined },
                       { label: 'Boundary (4)', override: { runsBatter: 4 } },
@@ -140,7 +163,7 @@ export function ScoreboardHeader({
                           setSimMenuOpen(false);
                           onSimulate(opt.override);
                         }}
-                        className="block w-full rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-slate-200 transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                        className="block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-[#111827] transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009270]"
                       >
                         {opt.label}
                       </button>
@@ -152,10 +175,10 @@ export function ScoreboardHeader({
 
             {user ? (
               <div className="flex items-center gap-2">
-                <span className="hidden text-xs font-medium text-slate-300 sm:inline">
+                <span className="hidden text-xs font-medium text-white/95 sm:inline">
                   {user.name}
                   {user.role === 'admin' && (
-                    <span className="ml-1 rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-300">
+                    <span className="ml-1 rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">
                       Admin
                     </span>
                   )}
@@ -163,7 +186,7 @@ export function ScoreboardHeader({
                 <button
                   type="button"
                   onClick={onLogout}
-                  className="rounded-lg border border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-300 transition hover:border-slate-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                  className="h-8 rounded-md border border-white/40 bg-transparent px-2.5 text-xs font-semibold text-white transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   Sign Out
                 </button>
@@ -172,90 +195,97 @@ export function ScoreboardHeader({
               <button
                 type="button"
                 onClick={onOpenAuth}
-                className="rounded-lg bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-950 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                className="h-8 rounded-md bg-white px-3 text-xs font-bold text-[#007A5E] transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 Sign In
               </button>
             )}
           </div>
         </div>
+      </div>
 
-        {/* Scoreboard strip */}
-        {loading && !match ? (
-          <div className="mt-3 flex animate-pulse items-center justify-between">
-            <div className="space-y-1.5">
-              <div className="h-3.5 w-32 rounded bg-slate-800" />
-              <div className="h-7 w-28 rounded bg-slate-800" />
+      {/* Crisp white scoreboard sheet */}
+      <div className="border-b border-[#E2E8F0] bg-white">
+        <div className="mx-auto max-w-6xl px-4">
+          {loading && !match ? (
+            <div className="py-3 animate-pulse">
+              <div className="h-3.5 w-40 rounded bg-slate-200" />
+              <div className="mt-2 h-8 w-36 rounded bg-slate-200" />
             </div>
-            <div className="flex gap-1.5">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="h-7 w-7 rounded-full bg-slate-800" />
-              ))}
-            </div>
-          </div>
-        ) : match ? (
-          <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400">
-                <span className="font-semibold text-slate-200">{battingTeam}</span>
-                <span aria-hidden="true">vs</span>
-                <span>{bowlingTeam}</span>
-                <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
-                  Inn {match.currentInnings} · C{match.currentCycle}
-                </span>
-                {match.status === 'completed' && (
-                  <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-300">
-                    Final
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                <span className="tabular-nums text-3xl font-extrabold tracking-tight text-white">
-                  {match.scoreboard.runs}/{match.scoreboard.wickets}
-                </span>
-                <span className="tabular-nums text-sm font-medium text-slate-300">
-                  ({match.scoreboard.overs}/{match.oversLimit}.0 ov)
-                </span>
-                <span className="tabular-nums text-xs font-medium text-slate-400">
-                  RR <span className="text-slate-200">{match.scoreboard.runRate.toFixed(2)}</span>
-                </span>
-                {match.scoreboard.target !== null && (
-                  <span className="tabular-nums text-xs font-medium text-emerald-300">
-                    Target {match.scoreboard.target}
-                    {needsRuns !== null && needsRuns > 0 ? ` · Need ${needsRuns}` : ''}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Current over ball chips */}
-            {recentOverBalls.length > 0 && (
-              <div
-                className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
-                aria-label="Recent deliveries in current over"
-              >
-                <span className="mr-0.5 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                  This over
-                </span>
-                {recentOverBalls.map((ball) => {
-                  const badge = getDeliveryBadge(ball);
-                  return (
-                    <span
-                      key={ball.seq}
-                      title={`Over ${ball.over - 1}.${ball.ballInOver}: ${ball.bowler} to ${ball.batter}`}
-                      className={`tabular-nums inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold ${badge.className}`}
-                    >
-                      {badge.label}
+          ) : match ? (
+            <>
+              <div className="py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#52606D]">
+                    <span className="font-bold text-[#111827]">{battingTeam}</span>
+                    <span aria-hidden="true">vs</span>
+                    <span className="font-medium text-[#52606D]">{bowlingTeam}</span>
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#52606D]">
+                      INN {match.currentInnings}
                     </span>
-                  );
-                })}
+                    {match.status === 'completed' && (
+                      <span className="rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#DC2626]">
+                        FINAL
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                  <span className="tabular-nums text-[28px] font-extrabold leading-none tracking-tight text-[#111827] sm:text-[32px]">
+                    {match.scoreboard.runs}/{match.scoreboard.wickets}
+                  </span>
+                  <span className="tabular-nums text-sm font-medium text-[#52606D]">
+                    ({match.scoreboard.overs}/{match.oversLimit}.0)
+                  </span>
+                  <span className="tabular-nums text-xs font-medium text-[#52606D]">
+                    CRR{' '}
+                    <span className="font-bold text-[#111827]">
+                      {match.scoreboard.runRate.toFixed(2)}
+                    </span>
+                  </span>
+                  {match.scoreboard.target !== null && (
+                    <span className="tabular-nums text-xs font-medium text-[#52606D]">
+                      Target{' '}
+                      <span className="font-bold text-[#111827]">{match.scoreboard.target}</span>
+                    </span>
+                  )}
+                </div>
+
+                {chaseLine && (
+                  <p className={`tabular-nums mt-1 text-xs font-semibold ${chaseLine.toneClass}`}>
+                    {chaseLine.text}
+                  </p>
+                )}
               </div>
-            )}
-          </div>
-        ) : (
-          <div className="mt-2.5 text-xs text-slate-400">No live match data available yet.</div>
-        )}
+
+              {recentOverBalls.length > 0 && (
+                <div
+                  className="flex items-center gap-1.5 overflow-x-auto border-t border-slate-100 py-2"
+                  aria-label="Recent deliveries in current over"
+                >
+                  <span className="mr-1 shrink-0 text-[10px] font-bold uppercase tracking-wider text-[#52606D]">
+                    This Over
+                  </span>
+                  {recentOverBalls.map((ball) => {
+                    const badge = getDeliveryBadge(ball);
+                    return (
+                      <span
+                        key={ball.seq}
+                        title={`Over ${ball.over - 1}.${ball.ballInOver}: ${ball.bowler} to ${ball.batter}`}
+                        className={`tabular-nums inline-flex h-[26px] min-w-[26px] shrink-0 items-center justify-center rounded-full px-1 text-[11px] font-bold ${badge.className}`}
+                      >
+                        {badge.label}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="py-3 text-xs text-[#52606D]">No live match data available yet.</div>
+          )}
+        </div>
       </div>
     </header>
   );
