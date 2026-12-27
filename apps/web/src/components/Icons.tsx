@@ -55,7 +55,7 @@ export function ChatIcon({ className = 'h-4 w-4' }: IconProps) {
   );
 }
 
-export function SparkleIcon({ className = 'h-4 w-4' }: IconProps) {
+export function HelpCircleIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -65,11 +65,28 @@ export function SparkleIcon({ className = 'h-4 w-4' }: IconProps) {
       className={className}
       aria-hidden="true"
     >
+      <circle cx="12" cy="12" r="9" />
       <path
         strokeLinecap="round"
         strokeLinejoin="round"
-        d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"
+        d="M9.5 9.25a2.5 2.5 0 1 1 3.7 2.2c-.75.43-1.2 1.04-1.2 1.8v.25m0 3h.01"
       />
+    </svg>
+  );
+}
+
+export function LockIcon({ className = 'h-3 w-3' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M8 11V7a4 4 0 0 1 8 0v4" />
     </svg>
   );
 }

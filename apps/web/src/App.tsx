@@ -20,7 +20,7 @@ import {
 import { AskPanel } from './components/AskPanel.js';
 import { AuthModal } from './components/AuthModal.js';
 import { ChatPanel } from './components/ChatPanel.js';
-import { ChatIcon, LivePulseIcon, SparkleIcon, TrophyIcon } from './components/Icons.js';
+import { ChatIcon, HelpCircleIcon, LivePulseIcon, TrophyIcon } from './components/Icons.js';
 import { LiveFeed } from './components/LiveFeed.js';
 import { PredictPanel } from './components/PredictPanel.js';
 import { ScoreboardHeader } from './components/ScoreboardHeader.js';
@@ -35,6 +35,7 @@ import {
 import {
   formatBallAnnouncement,
   formatRelativeTime,
+  formatWicketType,
   loadStoredAuth,
   saveStoredAuth,
 } from './lib/ballFormat.js';
@@ -56,13 +57,13 @@ const MOBILE_TABS: ReadonlyArray<{ id: TabId; label: string; icon: ReactNode }> 
   { id: 'live', label: 'Live', icon: <LivePulseIcon className="h-4 w-4" /> },
   { id: 'predict', label: 'Predict', icon: <TrophyIcon className="h-4 w-4" /> },
   { id: 'chat', label: 'Chat', icon: <ChatIcon className="h-4 w-4" /> },
-  { id: 'ask', label: 'Ask', icon: <SparkleIcon className="h-4 w-4" /> },
+  { id: 'ask', label: 'Ask', icon: <HelpCircleIcon className="h-4 w-4" /> },
 ];
 
 const DESKTOP_SIDE_TABS: ReadonlyArray<{ id: DesktopTabId; label: string; icon: ReactNode }> = [
   { id: 'predict', label: 'Predict', icon: <TrophyIcon className="h-4 w-4" /> },
   { id: 'chat', label: 'Chat', icon: <ChatIcon className="h-4 w-4" /> },
-  { id: 'ask', label: 'Ask', icon: <SparkleIcon className="h-4 w-4" /> },
+  { id: 'ask', label: 'Ask', icon: <HelpCircleIcon className="h-4 w-4" /> },
 ];
 
 function appendUniqueChat(prev: ChatMessage[], incoming: ChatMessage): ChatMessage[] {
@@ -230,7 +231,7 @@ export function App() {
           });
           setAnnouncement(formatBallAnnouncement(frame));
           if (frame.isWicket) {
-            showToast(`WICKET! ${frame.batter} out (${frame.wicketType ?? 'out'})`);
+            showToast(`WICKET! ${frame.batter} out (${formatWicketType(frame.wicketType)})`);
           }
           break;
         }
@@ -471,7 +472,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#070b14] text-slate-100">
+    <div className="min-h-screen bg-[#F2F4F7] text-[#111827]">
       {/* Screen-reader live region for scoreboard updates and notifications */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
@@ -496,26 +497,26 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-center text-xs font-medium text-amber-200"
+          className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs font-medium text-[#92400E]"
         >
           Offline — showing cached scorecard
           {servingCachedAt ? ` (updated ${formatRelativeTime(servingCachedAt)})` : ''}
         </div>
       )}
 
-      {/* Toast notification */}
+      {/* Floating toast notification docked safely away from scoreboard ticker */}
       {toast && (
         <div
           role="status"
-          className="animate-fade-in fixed right-4 top-28 z-40 max-w-xs rounded-xl border border-emerald-500/40 bg-slate-900/95 px-3.5 py-2 text-xs font-medium text-emerald-200 shadow-xl backdrop-blur"
+          className="animate-fade-in fixed bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-md border border-[#009270]/30 bg-[#111827] px-3.5 py-2 text-xs font-semibold text-white shadow-lg lg:bottom-5 lg:left-auto lg:right-5 lg:translate-x-0"
         >
           {toast}
         </div>
       )}
 
-      <main className="mx-auto max-w-6xl px-4 pb-24 pt-4 lg:pb-10 lg:pt-6">
+      <main className="mx-auto max-w-6xl px-4 pb-20 pt-4 lg:pb-10 lg:pt-5">
         {/* Desktop split-pane layout */}
-        <div className="hidden lg:grid lg:grid-cols-12 lg:gap-6">
+        <div className="hidden lg:grid lg:grid-cols-12 lg:gap-5">
           <div className="lg:col-span-7">
             <LiveFeed
               balls={currentCycleBalls}
@@ -527,11 +528,11 @@ export function App() {
           </div>
 
           <aside className="lg:col-span-5">
-            <div className="sticky top-28 space-y-4">
+            <div className="sticky top-36 overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
               <div
                 role="tablist"
                 aria-label="Match tools"
-                className="grid grid-cols-3 gap-1 rounded-2xl border border-slate-800/80 bg-slate-900/80 p-1"
+                className="grid grid-cols-3 border-b border-[#E2E8F0] bg-white"
               >
                 {DESKTOP_SIDE_TABS.map((tab) => {
                   const active = desktopSideTab === tab.id;
@@ -545,10 +546,10 @@ export function App() {
                       onKeyDown={(e) =>
                         handleTabKeyDown(e, DESKTOP_SIDE_TABS, desktopSideTab, setDesktopSideTab)
                       }
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                      className={`inline-flex items-center justify-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#009270] ${
                         active
-                          ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                          : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                          ? 'border-[#009270] text-[#007A5E]'
+                          : 'border-transparent text-[#52606D] hover:bg-[#F8FAFC] hover:text-[#111827]'
                       }`}
                     >
                       {tab.icon}
@@ -576,7 +577,9 @@ export function App() {
               onRetry={() => void loadInitialMatchState()}
             />
           ) : (
-            renderSideContent(activeTab)
+            <div className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
+              {renderSideContent(activeTab)}
+            </div>
           )}
         </div>
       </main>
@@ -584,7 +587,7 @@ export function App() {
       {/* Mobile sticky bottom tab navigation */}
       <nav
         aria-label="Primary navigation"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-800/90 bg-[#070b14]/95 backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E2E8F0] bg-white lg:hidden"
       >
         <div role="tablist" aria-label="Match views" className="mx-auto grid max-w-md grid-cols-4">
           {MOBILE_TABS.map((tab) => {
@@ -597,8 +600,10 @@ export function App() {
                 aria-selected={active}
                 onClick={() => setActiveTab(tab.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, MOBILE_TABS, activeTab, setActiveTab)}
-                className={`flex flex-col items-center gap-1 px-2 py-2.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400 ${
-                  active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
+                className={`flex flex-col items-center gap-1 border-t-2 px-2 py-2 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#009270] ${
+                  active
+                    ? 'border-[#009270] text-[#009270]'
+                    : 'border-transparent text-[#52606D] hover:text-[#111827]'
                 }`}
               >
                 {tab.icon}

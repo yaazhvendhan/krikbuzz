@@ -9,7 +9,7 @@ import {
   stopSpeaking,
   type SpeechRecognitionLike,
 } from '../lib/voice.js';
-import { AlertIcon, MicIcon, SendIcon, SparkleIcon, SpeakerIcon } from './Icons.js';
+import { AlertIcon, HelpCircleIcon, MicIcon, SendIcon, SpeakerIcon } from './Icons.js';
 
 interface AskPanelProps {
   matchId: string;
@@ -22,13 +22,7 @@ interface QaItem {
   isRefusal: boolean;
 }
 
-const SUGGESTIONS = [
-  'Who is the top scorer?',
-  'What is the current score and run rate?',
-  'Who has the most wickets?',
-  'How many extras have been bowled?',
-  'How many wickets fell in over 1?',
-] as const;
+const SUGGESTIONS = ['Top scorer?', 'Best bowler?', 'Last over runs?'] as const;
 
 export function AskPanel({ matchId }: AskPanelProps) {
   const [question, setQuestion] = useState('');
@@ -175,14 +169,11 @@ export function AskPanel({ matchId }: AskPanelProps) {
 
   return (
     <section
-      aria-label="Ask the Match AI analyst"
-      className="flex h-[520px] flex-col rounded-2xl border border-slate-800/80 bg-slate-900/70 lg:h-[min(600px,calc(100vh-14rem))]"
+      aria-label="Ask the Match analyst"
+      className="flex h-[500px] flex-col lg:h-[min(560px,calc(100vh-14.5rem))]"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <SparkleIcon className="h-4 w-4 text-indigo-400" />
-          <h2 className="text-sm font-bold text-white">Ask the Match</h2>
-        </div>
+      <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] px-4 py-2.5">
+        <h2 className="text-sm font-bold text-[#111827]">Ask the Match</h2>
         <button
           type="button"
           onClick={handleToggleSpeak}
@@ -191,41 +182,36 @@ export function AskPanel({ matchId }: AskPanelProps) {
           title={
             synthesisSupported
               ? speakEnabled
-                ? 'Spoken readout on'
+                ? 'Voice readout on'
                 : 'Read answers aloud'
               : 'Speech synthesis unavailable'
           }
-          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009270] ${
             speakEnabled
-              ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-inset ring-indigo-500/40'
-              : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+              ? 'bg-emerald-50 text-[#007A5E] ring-1 ring-inset ring-emerald-200'
+              : 'text-[#52606D] hover:bg-slate-100 hover:text-[#111827]'
           }`}
         >
           <SpeakerIcon className="h-3.5 w-3.5" />
-          <span>{speakEnabled ? 'Voice On' : 'Read Aloud'}</span>
+          <span>{speakEnabled ? 'Voice On' : 'Voice'}</span>
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-3">
         {items.length === 0 && !asking ? (
-          <div className="flex h-full flex-col justify-center">
-            <div className="text-center">
-              <SparkleIcon className="mx-auto h-8 w-8 text-indigo-400/70" />
-              <p className="mt-2 text-sm font-medium text-slate-200">
-                Ask anything about live match stats
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                SQL-grounded answers — zero guessing.{' '}
-                {speechSupported ? 'Tap the mic to ask by voice.' : 'Type below to ask.'}
-              </p>
-            </div>
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <div className="flex flex-col items-center justify-center py-10 text-center">
+            <HelpCircleIcon className="h-7 w-7 text-slate-400" />
+            <p className="mt-2 text-sm font-semibold text-[#111827]">Query live match statistics</p>
+            <p className="mt-1 max-w-xs text-xs text-[#52606D]">
+              Answers are grounded strictly in the stored match scorecard.
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
               {SUGGESTIONS.map((s) => (
                 <button
                   key={s}
                   type="button"
                   onClick={() => void submitQuestion(s)}
-                  className="rounded-full border border-slate-700 bg-slate-950/80 px-3 py-1.5 text-xs text-slate-300 transition hover:border-indigo-400/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                  className="rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#334155] transition hover:border-[#009270] hover:bg-emerald-50 hover:text-[#007A5E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009270]"
                 >
                   {s}
                 </button>
@@ -237,16 +223,16 @@ export function AskPanel({ matchId }: AskPanelProps) {
             {items.map((item) => (
               <li key={item.id} className="animate-fade-in space-y-1.5">
                 <div className="flex justify-end">
-                  <p className="max-w-[85%] rounded-2xl rounded-tr-sm bg-indigo-500/20 px-3.5 py-2 text-sm text-indigo-100 ring-1 ring-inset ring-indigo-500/30">
+                  <p className="max-w-[85%] rounded-lg bg-[#F1F5F9] px-3 py-2 text-sm font-medium text-[#111827]">
                     {item.question}
                   </p>
                 </div>
                 <div className="flex justify-start">
                   <p
-                    className={`max-w-[90%] rounded-2xl rounded-tl-sm px-3.5 py-2 text-sm leading-relaxed ${
+                    className={`max-w-[90%] rounded-lg border px-3 py-2 text-sm leading-relaxed ${
                       item.isRefusal
-                        ? 'border border-amber-500/30 bg-amber-500/10 text-amber-200'
-                        : 'bg-slate-800 text-slate-100'
+                        ? 'border-amber-200 bg-amber-50 text-[#92400E]'
+                        : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#111827]'
                     }`}
                   >
                     {item.answer}
@@ -256,9 +242,9 @@ export function AskPanel({ matchId }: AskPanelProps) {
             ))}
             {asking && (
               <li className="flex justify-start" aria-busy="true">
-                <div className="flex items-center gap-1.5 rounded-2xl bg-slate-800 px-3.5 py-2.5 text-xs text-slate-400">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-400" />
-                  Querying match snapshot…
+                <div className="flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs text-[#52606D]">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#009270]" />
+                  Checking match data…
                 </div>
               </li>
             )}
@@ -266,10 +252,10 @@ export function AskPanel({ matchId }: AskPanelProps) {
         )}
       </div>
 
-      <div className="border-t border-slate-800/80 p-3">
+      <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] p-3">
         {speakEnabled && voices.length > 1 && (
-          <div className="mb-2.5 flex items-center gap-2">
-            <label htmlFor="ask-voice-select" className="shrink-0 text-[11px] text-slate-400">
+          <div className="mb-2 flex items-center gap-2">
+            <label htmlFor="ask-voice-select" className="shrink-0 text-[11px] text-[#52606D]">
               Voice
             </label>
             <select
@@ -279,7 +265,7 @@ export function AskPanel({ matchId }: AskPanelProps) {
                 setSelectedVoice(e.target.value);
                 speakText('Voice updated.', e.target.value);
               }}
-              className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 focus-visible:border-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/40"
+              className="min-w-0 flex-1 rounded-md border border-[#CBD5E1] bg-white px-2 py-1 text-xs text-[#111827] focus-visible:border-[#009270] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009270]/25"
             >
               {voices
                 .filter((v) => v.lang.toLowerCase().startsWith('en') || v.name === selectedVoice)
@@ -294,18 +280,18 @@ export function AskPanel({ matchId }: AskPanelProps) {
         {voiceNotice && (
           <div
             role="status"
-            className="mb-2.5 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+            className="mb-2 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-[#92400E]"
           >
-            <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
             <span>{voiceNotice}</span>
           </div>
         )}
         {error && (
           <div
             role="alert"
-            className="mb-2.5 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+            className="mb-2 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-[#991B1B]"
           >
-            <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
             <span>{error}</span>
           </div>
         )}
@@ -319,10 +305,8 @@ export function AskPanel({ matchId }: AskPanelProps) {
             maxLength={300}
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder={
-              listening ? 'Listening… speak your question' : 'e.g. Who is the top scorer?'
-            }
-            className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus-visible:border-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/40"
+            placeholder={listening ? 'Listening… speak now' : 'Ask about runs, wickets, overs…'}
+            className="flex-1 rounded-md border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#111827] placeholder:text-slate-400 focus-visible:border-[#009270] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009270]/25"
           />
           <button
             type="button"
@@ -336,12 +320,12 @@ export function AskPanel({ matchId }: AskPanelProps) {
                   : 'Ask by voice'
                 : 'Voice input unsupported in this browser'
             }
-            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+            className={`inline-flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-md border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009270] ${
               listening
-                ? 'animate-pulse bg-rose-500 text-white'
+                ? 'animate-pulse border-[#DC2626] bg-[#DC2626] text-white'
                 : speechSupported
-                  ? 'border border-slate-700 bg-slate-950 text-slate-200 hover:border-indigo-400 hover:text-white'
-                  : 'border border-slate-800 bg-slate-950/60 text-slate-500'
+                  ? 'border-[#CBD5E1] bg-white text-[#334155] hover:border-[#009270] hover:text-[#007A5E]'
+                  : 'border-[#E2E8F0] bg-slate-50 text-slate-400'
             }`}
           >
             <MicIcon />
@@ -350,7 +334,7 @@ export function AskPanel({ matchId }: AskPanelProps) {
             type="submit"
             disabled={asking || !question.trim()}
             aria-label="Ask question"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500 text-white transition hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            className="inline-flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-md bg-[#009270] text-white transition hover:bg-[#007A5E] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009270]"
           >
             <SendIcon />
           </button>
