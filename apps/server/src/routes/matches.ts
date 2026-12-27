@@ -13,13 +13,14 @@ import type { MatchService } from '../services/matchService.js';
 export interface MatchRoutesOptions {
   matchService: MatchService;
   jwtSecret: string;
+  onMatchActive?: (matchId: string) => void | Promise<void>;
 }
 
 export async function registerMatchRoutes(
   app: FastifyInstance,
   options: MatchRoutesOptions,
 ): Promise<void> {
-  const { matchService, jwtSecret } = options;
+  const { matchService, jwtSecret, onMatchActive } = options;
   const { requireAuth, requireRole } = createAuthGuards(jwtSecret);
 
   app.get('/api/matches', async (_request, reply) => {
@@ -41,6 +42,7 @@ export async function registerMatchRoutes(
       return reply.code(404).send({ error: 'Match not found' });
     }
 
+    void onMatchActive?.(request.params.id);
     return reply.code(200).send(ballsResponseSchema.parse({ balls }));
   });
 
@@ -62,6 +64,7 @@ export async function registerMatchRoutes(
           return reply.code(404).send({ error: 'Match not found' });
         }
 
+        void onMatchActive?.(request.params.id);
         return reply.code(201).send(simulateBallResponseSchema.parse({ ball }));
       } catch (err) {
         if (err instanceof CricketValidationError) {

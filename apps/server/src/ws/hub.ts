@@ -27,6 +27,7 @@ export interface WsHubOptions {
   server: HttpServer;
   pubSub: WsPubSub;
   loadBallsSince: (matchId: string, since: number) => Promise<BallPayload[] | null>;
+  onMatchActive?: (matchId: string) => void | Promise<void>;
   path?: string;
   heartbeatIntervalMs?: number;
   logger?: WsHubLogger;
@@ -49,6 +50,7 @@ export class WsHub {
     matchId: string,
     since: number,
   ) => Promise<BallPayload[] | null>;
+  private readonly onMatchActive?: (matchId: string) => void | Promise<void>;
   private readonly path: string;
   private readonly heartbeatIntervalMs: number;
   private readonly logger?: WsHubLogger;
@@ -93,6 +95,7 @@ export class WsHub {
     this.server = options.server;
     this.pubSub = options.pubSub;
     this.loadBallsSince = options.loadBallsSince;
+    this.onMatchActive = options.onMatchActive;
     this.path = options.path ?? DEFAULT_WS_PATH;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
     this.logger = options.logger;
@@ -137,7 +140,7 @@ export class WsHub {
   }
 
   runHeartbeat(): void {
-    for (const room of this.rooms.values()) {
+    for (const [matchId, room] of this.rooms.entries()) {
       for (const client of Array.from(room)) {
         if (client.closed || client.ws.readyState !== WebSocket.OPEN) {
           this.removeClient(client);
@@ -155,6 +158,10 @@ export class WsHub {
           this.removeClient(client);
           client.ws.terminate();
         }
+      }
+
+      if (room.size > 0) {
+        this.markActive(matchId);
       }
     }
   }
@@ -204,9 +211,11 @@ export class WsHub {
     };
 
     this.addClient(client);
+    this.markActive(matchId);
 
     ws.on('pong', () => {
       client.isAlive = true;
+      this.markActive(matchId);
     });
     ws.on('close', () => {
       this.removeClient(client);
@@ -352,6 +361,22 @@ export class WsHub {
     room.delete(client);
     if (room.size === 0) {
       this.rooms.delete(client.matchId);
+    }
+  }
+
+  private markActive(matchId: string): void {
+    if (!this.onMatchActive) {
+      return;
+    }
+    try {
+      const result = this.onMatchActive(matchId);
+      if (result instanceof Promise) {
+        void result.catch((err: unknown) => {
+          this.logger?.warn({ err, matchId }, 'Failed to mark WS match active');
+        });
+      }
+    } catch (err) {
+      this.logger?.warn({ err, matchId }, 'Failed to mark WS match active');
     }
   }
 

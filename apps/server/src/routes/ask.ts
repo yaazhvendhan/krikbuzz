@@ -4,13 +4,14 @@ import type { AskService } from '../services/askService.js';
 
 export interface AskRoutesOptions {
   askService: AskService;
+  onMatchActive?: (matchId: string) => void | Promise<void>;
 }
 
 export async function registerAskRoutes(
   app: FastifyInstance,
   options: AskRoutesOptions,
 ): Promise<void> {
-  const { askService } = options;
+  const { askService, onMatchActive } = options;
 
   app.post<{ Params: { id: string } }>('/api/matches/:id/ask', async (request, reply) => {
     const parsed = askRequestSchema.safeParse(request.body);
@@ -26,6 +27,7 @@ export async function registerAskRoutes(
       return reply.code(404).send({ error: 'Match not found' });
     }
 
+    void onMatchActive?.(request.params.id);
     return reply.code(200).send(askResponseSchema.parse({ answer }));
   });
 }

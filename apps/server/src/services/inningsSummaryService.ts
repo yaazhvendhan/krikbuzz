@@ -1,7 +1,7 @@
 import type { InningsSummaryFrame, InningsSummaryRecord } from '@krikbuzz/shared';
 import { z } from 'zod';
 import type { QueryExecutor } from '../db/pool.js';
-import { completeChat } from './llmClient.js';
+import { completeChat, type LlmFallbackProviderConfig } from './llmClient.js';
 import { computeMatchStatsSnapshot, type MatchStatsSnapshot } from './matchStats.js';
 import type { LlmProvider } from './moderationService.js';
 
@@ -43,6 +43,11 @@ export function createLlmSummaryGenerator(config: {
   apiKey: string;
   model: string;
   timeoutMs?: number;
+  fallbackModels?: ReadonlyArray<string>;
+  fallbackProvider?: LlmFallbackProviderConfig;
+  logger?: {
+    warn: (obj: Record<string, unknown>, msg: string) => void;
+  };
 }): SummaryGeneratorFn {
   return async (snapshot: MatchStatsSnapshot): Promise<string[]> => {
     const content = await completeChat({
@@ -53,6 +58,10 @@ export function createLlmSummaryGenerator(config: {
       maxTokens: 600,
       timeoutMs: config.timeoutMs ?? 4000,
       jsonMode: true,
+      priority: 'low',
+      fallbackModels: config.fallbackModels,
+      fallbackProvider: config.fallbackProvider,
+      logger: config.logger,
       systemPrompt:
         'Summarize this completed cricket innings into EXACTLY 3 grounded one-sentence highlights using ONLY the provided MatchStatsSnapshot JSON. Never invent facts. Return strict JSON: {"highlights": ["...", "...", "..."]}.',
       userContent: JSON.stringify(snapshot),

@@ -95,6 +95,7 @@ async function startServer(
   broker: InMemoryPubSubBroker,
   loadBallsSince: (matchId: string, since: number) => Promise<BallPayload[] | null>,
   heartbeatIntervalMs = 0,
+  onMatchActive?: (matchId: string) => void | Promise<void>,
 ): Promise<StartedServer> {
   const app = Fastify({ logger: false });
   const pubSub = broker.createClient();
@@ -102,6 +103,7 @@ async function startServer(
     server: app.server,
     pubSub,
     loadBallsSince,
+    onMatchActive,
     heartbeatIntervalMs,
   });
   await hub.start();
@@ -287,5 +289,32 @@ describe('WsHub replay-before-live, Redis fan-out, and heartbeat', () => {
     expect(deadClose.code).toBe(1006);
     expect(srv.hub.getConnectedClientCount('demo')).toBe(1);
     expect(healthy.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it('marks match active on WS connect and on heartbeat/pong ticks', async () => {
+    const activeCalls: string[] = [];
+    const broker = new InMemoryPubSubBroker();
+    const srv = await startServer(
+      broker,
+      async () => [],
+      0,
+      (matchId) => {
+        activeCalls.push(matchId);
+      },
+    );
+    servers.push(srv);
+
+    const ws = new WebSocket(`${srv.url}/ws?matchId=demo&since=0`);
+    sockets.push(ws);
+    await waitForOpen(ws);
+
+    expect(activeCalls).toContain('demo');
+    const callsAfterConnect = activeCalls.length;
+
+    srv.hub.runHeartbeat();
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(activeCalls.length).toBeGreaterThan(callsAfterConnect);
+    expect(activeCalls.every((id) => id === 'demo')).toBe(true);
   });
 });

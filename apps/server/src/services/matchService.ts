@@ -9,6 +9,8 @@ import {
 } from '../domain/cricket.js';
 import { scoreOverPredictions } from './predictionService.js';
 
+export const DEFAULT_RETAINED_CYCLES = 3;
+
 export interface BallEmittedContext {
   isOverComplete: boolean;
   isInningsComplete: boolean;
@@ -279,6 +281,22 @@ export class MatchService {
       [matchId],
     );
     return result.rows[0]?.status ?? null;
+  }
+
+  async pruneStaleCycles(
+    matchId: string,
+    newCycleId: number,
+    keepCycles: number = DEFAULT_RETAINED_CYCLES,
+  ): Promise<number> {
+    const cutoffCycle = newCycleId - keepCycles;
+    if (cutoffCycle <= 0) {
+      return 0;
+    }
+    const result = await this.pool.query(
+      `DELETE FROM balls WHERE match_id = $1 AND cycle_id < $2`,
+      [matchId, cutoffCycle],
+    );
+    return result.rowCount ?? 0;
   }
 
   async ingestNextDelivery(

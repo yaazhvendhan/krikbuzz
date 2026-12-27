@@ -3,6 +3,7 @@ import { buildApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import { createPool } from './db/pool.js';
 import { AskService, createLlmAskFn } from './services/askService.js';
+import { createAudienceTracker } from './services/audienceTracker.js';
 import { ChatService } from './services/chatService.js';
 import { CommentaryService, createLlmCommentaryGenerator } from './services/commentaryService.js';
 import { createRedisLockClient, DemoSimulator } from './services/demoSimulator.js';
@@ -42,6 +43,19 @@ async function main(): Promise<void> {
     pubSub = createRedisPubSub(redis, redisSub);
   }
 
+  const fallbackProvider =
+    env.LLM_FALLBACK_PROVIDER && env.LLM_FALLBACK_API_KEY && env.LLM_FALLBACK_MODEL
+      ? {
+          provider: env.LLM_FALLBACK_PROVIDER,
+          apiKey: env.LLM_FALLBACK_API_KEY,
+          model: env.LLM_FALLBACK_MODEL,
+        }
+      : undefined;
+
+  const audienceTracker = createAudienceTracker({ redis });
+  const markMatchActive = (matchId: string): Promise<void> =>
+    audienceTracker.markMatchActive(matchId);
+
   const chatRateLimiter = redis ? createRedisRateLimiter(redis) : undefined;
   const llmModerator = env.LLM_API_KEY
     ? createLlmModerator({
@@ -49,6 +63,8 @@ async function main(): Promise<void> {
         apiKey: env.LLM_API_KEY,
         model: env.LLM_MODEL_FAST,
         timeoutMs: env.LLM_TIMEOUT_MS,
+        fallbackModels: env.LLM_FALLBACK_MODELS,
+        fallbackProvider,
       })
     : undefined;
   const moderationService = createModerationService({
@@ -61,6 +77,8 @@ async function main(): Promise<void> {
         provider: env.LLM_PROVIDER,
         apiKey: env.LLM_API_KEY,
         model: env.LLM_MODEL_ASK,
+        fallbackModels: env.LLM_FALLBACK_MODELS,
+        fallbackProvider,
       })
     : undefined;
   const askService = pool ? new AskService({ pool, llmAsk }) : undefined;
@@ -90,6 +108,7 @@ async function main(): Promise<void> {
     },
     askService,
     pushService,
+    onMatchActive: markMatchActive,
   });
 
   if (matchService && redis && pubSub) {
@@ -97,6 +116,7 @@ async function main(): Promise<void> {
       server: app.server,
       pubSub,
       loadBallsSince: (matchId, since) => matchService.getMatchBalls(matchId, since),
+      onMatchActive: markMatchActive,
       logger: app.log,
     });
     await wsHub.start();
@@ -107,6 +127,9 @@ async function main(): Promise<void> {
           apiKey: env.LLM_API_KEY,
           model: env.LLM_MODEL_FAST,
           timeoutMs: 3000,
+          fallbackModels: env.LLM_FALLBACK_MODELS,
+          fallbackProvider,
+          logger: app.log,
         })
       : undefined;
     const commentaryService = pool
@@ -116,6 +139,7 @@ async function main(): Promise<void> {
           publishCommentary: async (frame) => {
             await wsHub?.publish(frame.matchId, frame);
           },
+          hasActiveAudience: (matchId) => audienceTracker.hasActiveAudience(matchId),
           timeoutMs: 3000,
           logger: app.log,
         })
@@ -126,6 +150,9 @@ async function main(): Promise<void> {
           provider: env.LLM_PROVIDER,
           apiKey: env.LLM_API_KEY,
           model: env.LLM_MODEL_ASK,
+          fallbackModels: env.LLM_FALLBACK_MODELS,
+          fallbackProvider,
+          logger: app.log,
         })
       : undefined;
     const inningsSummaryService = pool
@@ -169,6 +196,25 @@ async function main(): Promise<void> {
             'Failed to publish match_reset frame',
           );
         });
+
+      if (event.matchId === 'demo') {
+        void matchService
+          .pruneStaleCycles('demo', event.cycleId)
+          .then((deletedCount) => {
+            if (deletedCount > 0) {
+              app.log.info(
+                { matchId: event.matchId, cycleId: event.cycleId, deletedCount },
+                'Pruned stale demo ball cycles',
+              );
+            }
+          })
+          .catch((err: unknown) => {
+            app.log.error(
+              { err, matchId: event.matchId, cycleId: event.cycleId },
+              'Failed to prune stale demo ball cycles',
+            );
+          });
+      }
     });
 
     matchService.events.onLeaderboardUpdate((event) => {

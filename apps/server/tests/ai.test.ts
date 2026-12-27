@@ -434,17 +434,20 @@ describe('M6a: non-blocking async ball commentary', () => {
     };
     const result = await commentaryService.generatePersistAndPublish(ball);
     expect(result).toBe(
-      buildFallbackCommentary({
-        batter: 'R. Sharma',
-        bowler: 'M. Starc',
-        runsBatter: 0,
-        runsExtras: 0,
-        extraType: 'none',
-        isWicket: true,
-        wicketType: 'bowled',
-        over: 1,
-        ballInOver: 1,
-      }),
+      buildFallbackCommentary(
+        {
+          batter: 'R. Sharma',
+          bowler: 'M. Starc',
+          runsBatter: 0,
+          runsExtras: 0,
+          extraType: 'none',
+          isWicket: true,
+          wicketType: 'bowled',
+          over: 1,
+          ballInOver: 1,
+        },
+        ball.seq,
+      ),
     );
 
     const thirtyWords = Array.from({ length: 30 }, (_, i) => `word${i}`).join(' ');

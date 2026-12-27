@@ -1,5 +1,5 @@
 import type { QueryExecutor } from '../db/pool.js';
-import { completeChat } from './llmClient.js';
+import { completeChat, type LlmFallbackProviderConfig } from './llmClient.js';
 import { computeMatchStatsSnapshot, type MatchStatsSnapshot } from './matchStats.js';
 import type { LlmProvider } from './moderationService.js';
 
@@ -101,6 +101,11 @@ export function createLlmAskFn(config: {
   apiKey: string;
   model: string;
   timeoutMs?: number;
+  fallbackModels?: ReadonlyArray<string>;
+  fallbackProvider?: LlmFallbackProviderConfig;
+  logger?: {
+    warn: (obj: Record<string, unknown>, msg: string) => void;
+  };
 }): AskLlmFn {
   return async (snapshot: MatchStatsSnapshot, question: string): Promise<string> => {
     return completeChat({
@@ -110,6 +115,10 @@ export function createLlmAskFn(config: {
       temperature: 0,
       maxTokens: 600,
       timeoutMs: config.timeoutMs ?? 4000,
+      priority: 'high',
+      fallbackModels: config.fallbackModels,
+      fallbackProvider: config.fallbackProvider,
+      logger: config.logger,
       systemPrompt: ASK_SYSTEM_PROMPT,
       userContent: JSON.stringify({
         matchStatsSnapshot: snapshot,
