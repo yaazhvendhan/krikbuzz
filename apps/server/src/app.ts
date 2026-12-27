@@ -35,6 +35,7 @@ export interface BuildAppOptions {
   publishChatFrame?: (matchId: string, frame: ChatFrame) => Promise<void>;
   askService?: AskService;
   pushService?: PushService;
+  onMatchActive?: (matchId: string) => void | Promise<void>;
 }
 
 const DEFAULT_WEB_DIST_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -70,6 +71,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     await registerMatchRoutes(app, {
       matchService: options.matchService,
       jwtSecret: options.jwtSecret,
+      onMatchActive: options.onMatchActive,
     });
   }
 
@@ -92,11 +94,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       moderationService: options.moderationService,
       jwtSecret: options.jwtSecret,
       publishChatFrame: options.publishChatFrame,
+      onMatchActive: options.onMatchActive,
     });
   }
 
   if (options.askService) {
-    await registerAskRoutes(app, { askService: options.askService });
+    await registerAskRoutes(app, {
+      askService: options.askService,
+      onMatchActive: options.onMatchActive,
+    });
   }
 
   if (options.pushService) {

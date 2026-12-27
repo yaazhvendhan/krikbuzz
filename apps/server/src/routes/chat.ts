@@ -17,13 +17,21 @@ export interface ChatRoutesOptions {
   moderationService: ModerationService;
   jwtSecret: string;
   publishChatFrame?: (matchId: string, frame: ChatFrame) => Promise<void>;
+  onMatchActive?: (matchId: string) => void | Promise<void>;
 }
 
 export async function registerChatRoutes(
   app: FastifyInstance,
   options: ChatRoutesOptions,
 ): Promise<void> {
-  const { chatService, rateLimiter, moderationService, jwtSecret, publishChatFrame } = options;
+  const {
+    chatService,
+    rateLimiter,
+    moderationService,
+    jwtSecret,
+    publishChatFrame,
+    onMatchActive,
+  } = options;
   const { requireAuth } = createAuthGuards(jwtSecret);
 
   app.post<{ Params: { id: string } }>(
@@ -49,6 +57,7 @@ export async function registerChatRoutes(
       if (!exists) {
         return reply.code(404).send({ error: 'Match not found' });
       }
+      void onMatchActive?.(matchId);
 
       // Step 2: Redis sliding-window rate limit BEFORE LLM moderation (5 msgs / 10s -> 429)
       const limit = await rateLimiter.check(chatRateLimitKey(matchId, user.id));
