@@ -36,10 +36,28 @@ export function AskPanel({ matchId }: AskPanelProps) {
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const endRef = useRef<HTMLDivElement | null>(null);
+  const shouldAutoScrollRef = useRef(true);
   const speakEnabledRef = useRef(speakEnabled);
   speakEnabledRef.current = speakEnabled;
   const selectedVoiceRef = useRef(selectedVoice);
   selectedVoiceRef.current = selectedVoice;
+
+  const handleScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) {
+      return;
+    }
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    shouldAutoScrollRef.current = distanceFromBottom < 80;
+  };
+
+  useEffect(() => {
+    if ((items.length > 0 || asking) && shouldAutoScrollRef.current) {
+      endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [items.length, asking]);
 
   const speechSupported = isSpeechRecognitionSupported();
   const synthesisSupported = isSpeechSynthesisSupported();
@@ -77,6 +95,7 @@ export function AskPanel({ matchId }: AskPanelProps) {
       return;
     }
     setError(null);
+    shouldAutoScrollRef.current = true;
     setAsking(true);
 
     try {
@@ -170,9 +189,9 @@ export function AskPanel({ matchId }: AskPanelProps) {
   return (
     <section
       aria-label="Ask the Match analyst"
-      className="flex h-[500px] flex-col lg:h-[min(560px,calc(100vh-14.5rem))]"
+      className="flex min-h-0 flex-1 flex-col lg:h-[min(560px,calc(100dvh-14.5rem))]"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] px-4 py-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E2E8F0] px-4 py-2.5">
         <h2 className="text-sm font-bold text-[#111827]">Ask the Match</h2>
         <button
           type="button"
@@ -197,7 +216,11 @@ export function AskPanel({ matchId }: AskPanelProps) {
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-3">
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleScroll}
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+      >
         {items.length === 0 && !asking ? (
           <div className="flex flex-col items-center justify-center py-10 text-center">
             <HelpCircleIcon className="h-7 w-7 text-slate-400" />
@@ -248,11 +271,12 @@ export function AskPanel({ matchId }: AskPanelProps) {
                 </div>
               </li>
             )}
+            <div ref={endRef} />
           </ul>
         )}
       </div>
 
-      <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] p-3">
+      <div className="shrink-0 border-t border-[#E2E8F0] bg-[#F8FAFC] p-3">
         {speakEnabled && voices.length > 1 && (
           <div className="mb-2 flex items-center gap-2">
             <label htmlFor="ask-voice-select" className="shrink-0 text-[11px] text-[#52606D]">
