@@ -274,7 +274,7 @@ export function App() {
                 }
               : prev,
           );
-          showToast(`New match started — Cycle ${frame.cycleId}`);
+          showToast('New match started');
           break;
         }
       }
@@ -471,8 +471,16 @@ export function App() {
     return <AskPanel matchId={DEMO_MATCH_ID} />;
   };
 
+  const isMobileFullHeightTab = activeTab === 'chat' || activeTab === 'ask';
+
   return (
-    <div className="min-h-screen bg-[#F2F4F7] text-[#111827]">
+    <div
+      className={
+        isMobileFullHeightTab
+          ? 'flex h-dvh flex-col overflow-hidden bg-[#F2F4F7] text-[#111827] lg:block lg:h-auto lg:min-h-screen lg:overflow-visible'
+          : 'min-h-screen bg-[#F2F4F7] text-[#111827]'
+      }
+    >
       {/* Screen-reader live region for scoreboard updates and notifications */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
@@ -514,7 +522,13 @@ export function App() {
         </div>
       )}
 
-      <main className="mx-auto max-w-6xl px-4 pb-20 pt-4 lg:pb-10 lg:pt-5">
+      <main
+        className={
+          isMobileFullHeightTab
+            ? 'mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col px-3 pb-[calc(3.75rem+env(safe-area-inset-bottom))] pt-2.5 lg:block lg:px-4 lg:pb-10 lg:pt-5'
+            : 'mx-auto max-w-6xl px-4 pb-20 pt-4 lg:pb-10 lg:pt-5'
+        }
+      >
         {/* Desktop split-pane layout */}
         <div className="hidden lg:grid lg:grid-cols-12 lg:gap-5">
           <div className="lg:col-span-7">
@@ -567,7 +581,11 @@ export function App() {
         </div>
 
         {/* Mobile single-column active tab layout */}
-        <div className="lg:hidden" role="tabpanel" aria-label={activeTab}>
+        <div
+          className={isMobileFullHeightTab ? 'flex min-h-0 flex-1 flex-col lg:hidden' : 'lg:hidden'}
+          role="tabpanel"
+          aria-label={activeTab}
+        >
           {activeTab === 'live' ? (
             <LiveFeed
               balls={currentCycleBalls}
@@ -577,7 +595,13 @@ export function App() {
               onRetry={() => void loadInitialMatchState()}
             />
           ) : (
-            <div className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
+            <div
+              className={
+                isMobileFullHeightTab
+                  ? 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-[#E2E8F0] bg-white'
+                  : 'overflow-hidden rounded-lg border border-[#E2E8F0] bg-white'
+              }
+            >
               {renderSideContent(activeTab)}
             </div>
           )}
@@ -587,7 +611,7 @@ export function App() {
       {/* Mobile sticky bottom tab navigation */}
       <nav
         aria-label="Primary navigation"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E2E8F0] bg-white lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E2E8F0] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <div role="tablist" aria-label="Match views" className="mx-auto grid max-w-md grid-cols-4">
           {MOBILE_TABS.map((tab) => {

@@ -33,10 +33,32 @@ export function ChatPanel({
   const [sending, setSending] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [banner, setBanner] = useState<{ kind: 'warning' | 'error'; text: string } | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const shouldAutoScrollRef = useRef(true);
+  const hasScrolledInitiallyRef = useRef(false);
+
+  const handleScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) {
+      return;
+    }
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    shouldAutoScrollRef.current = distanceFromBottom < 80;
+  };
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (messages.length === 0) {
+      return;
+    }
+    if (!hasScrolledInitiallyRef.current) {
+      hasScrolledInitiallyRef.current = true;
+      endRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+      return;
+    }
+    if (shouldAutoScrollRef.current) {
+      endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
   }, [messages.length]);
 
   useEffect(() => {
@@ -70,6 +92,7 @@ export function ChatPanel({
     try {
       const message = await postChatMessage(matchId, token, trimmed);
       setText('');
+      shouldAutoScrollRef.current = true;
       onMessageSent(message);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -99,16 +122,20 @@ export function ChatPanel({
   return (
     <section
       aria-label="Moderated fan chat"
-      className="flex h-[500px] flex-col lg:h-[min(560px,calc(100vh-14.5rem))]"
+      className="flex min-h-0 flex-1 flex-col lg:h-[min(560px,calc(100dvh-14.5rem))]"
     >
-      <div className="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-2.5">
+      <div className="flex shrink-0 items-center justify-between border-b border-[#E2E8F0] px-4 py-2.5">
         <h2 className="text-sm font-bold text-[#111827]">Fan Chat</h2>
         <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-[#52606D]">
           Moderated
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-2">
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleScroll}
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-2"
+      >
         {error && (
           <div
             role="alert"
@@ -168,7 +195,7 @@ export function ChatPanel({
         )}
       </div>
 
-      <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] p-3">
+      <div className="shrink-0 border-t border-[#E2E8F0] bg-[#F8FAFC] p-3">
         {cooldownSeconds > 0 ? (
           <div
             role="status"
