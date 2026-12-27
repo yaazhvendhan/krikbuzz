@@ -121,9 +121,12 @@ export class PushService {
     }
 
     const wicketLabel = ball.wicketType ? ball.wicketType.replace(/_/g, ' ') : 'out';
+    const isRunOut = (ball.wicketType ?? '').toLowerCase() === 'run_out';
     const payload = JSON.stringify({
       title: `WICKET! ${ball.batter} is ${wicketLabel}`,
-      body: `${ball.bowler} strikes in over ${ball.over - 1}.${ball.ballInOver} — Score ${ball.scoreboard.runs}/${ball.scoreboard.wickets}`,
+      body: isRunOut
+        ? `Run out in over ${ball.over - 1}.${ball.ballInOver} — Score ${ball.scoreboard.runs}/${ball.scoreboard.wickets}`
+        : `${ball.bowler} strikes in over ${ball.over - 1}.${ball.ballInOver} — Score ${ball.scoreboard.runs}/${ball.scoreboard.wickets}`,
       matchId: ball.matchId,
       seq: ball.seq,
       url: '/',

@@ -1,6 +1,6 @@
 # Krikbuzz Live — System Architecture
 
-## 1. High-Level System Diagram
+## 1. High-Level Production Topology
 
 ```text
                   ┌──────────────────────────────────────────┐
@@ -9,38 +9,43 @@
                   │  (REST + WSS + Web Push + Speech API)    │
                   └────────────────────┬─────────────────────┘
                                        │
-                        Single Origin: https://<host>
+                        Single Origin: https://{$DOMAIN}
                         (Static UI + /api/* + /ws)
                                        │
                        ┌───────────────▼───────────────┐
-                       │   Reverse Proxy / Load Bal.   │
+                       │    Caddy 2 TLS / Reverse      │
+                       │  Proxy (gzip/zstd, round      │
+                       │  robin, /api/health @ 15s)    │
                        └───────┬───────────────┬───────┘
                                │               │
                  ┌─────────────▼───┐       ┌───▼─────────────┐
-                 │  Node Server #1 │       │  Node Server #2 │  (G1: 2 instances)
-                 │  Fastify + ws   │       │  Fastify + ws   │
+                 │     server1     │       │     server2     │  (G1: 2 replicas)
+                 │  Fastify + ws   │       │  Fastify + ws   │  (docker-compose.prod.yml)
                  └────────┬────────┘       └────────┬────────┘
                           │                         │
             ┌─────────────┴───────────┬─────────────┴─────────────┐
             │                         │                           │
-     ┌──────▼────────┐       ┌────────▼────────┐        ┌─────────▼─────────┐
-     │  PostgreSQL   │       │      Redis      │        │  LLM Provider API │
-     │ (Source of    │       │  • Pub/Sub Fan  │        │ (Groq / Gemini)   │
-     │  Truth: Balls,│       │  • Chat RL 5/10s│        │ • Async Comm (M6a)│
-     │  Preds, Chat) │       │  • Sim Leader   │        │ • Grounded Q&A    │
-     └──────▲────────┘       └────────▲────────┘        │ • Chat Mod (422)  │
-            │                         │                 │ • Innings Summary │
-            └────────────┬────────────┘                 └───────────────────┘
+     ┌──────▼────────┐       ┌────────▼────────┐        ┌─────────▼──────────┐
+     │ PostgreSQL 16 │       │     Redis 7     │        │ Multi-Provider LLM │
+     │ (Source of    │       │ • Pub/Sub Fan   │        │ (Groq / OpenRouter │
+     │  Truth: Balls,│       │ • Chat RL 5/10s │        │  / Gemini / OpenAI)│
+     │  Preds, Chat) │       │ • Sim Lock NX   │        │ • Async Comm (low) │
+     │ • 3-cycle keep│       │ • Active Gate   │        │ • Summary (low)    │
+     └──────▲────────┘       └────────▲────────┘        │ • Ask Q&A (high)   │
+            │                         │                 │ • Chat Mod (high)  │
+            └────────────┬────────────┘                 └────────────────────┘
                          │
             ┌────────────▼────────────┐
             │  Demo Ball Simulator    │  1 ball / 3s, looping forever
-            │  (Redis Leader Locked)  │  (never resets seq; increments cycle_id)
+            │  (Redis Leader Locked)  │  (monotonic seq; prunes cycle_id < N-3)
             └─────────────────────────┘
 ```
 
 ---
 
 ## 2. Core Data Model (PostgreSQL)
+
+Matches migrations `001_initial_schema.sql` and `002_match_completion_time.sql` verbatim:
 
 ```sql
 CREATE TABLE users (
@@ -61,7 +66,8 @@ CREATE TABLE matches (
   current_innings INT NOT NULL DEFAULT 1,
   overs_limit INT NOT NULL DEFAULT 5,
   innings_summary JSONB NOT NULL DEFAULT '[]'::jsonb,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  completed_at TIMESTAMPTZ
 );
 
 CREATE TABLE balls (
@@ -125,28 +131,38 @@ CREATE TABLE push_subscriptions (
 
 ---
 
-## 3. Critical Flows & Concurrency Design
+## 3. Production Engineering Decisions (Interview Reference)
 
-### A. Zero-Drop WebSocket Reconnect Replay
-A naive reconnect handler (`query DB -> subscribe to live channel`) drops any ball bowled during the DB query. Conversely, subscribing before querying without buffering delivers live balls *ahead* of missed balls.
+### 1. Single-Origin Deployment (Vite + Fastify + Caddy vs. Vercel Serverless)
+Serving the built Vite SPA (`apps/web/dist`), REST `/api/*`, and native WebSocket `/ws` from the same Fastify HTTP server behind Caddy gives one origin with automatic TLS, zero CORS complexity, no separate WS proxy hops, and persistent stateful socket connections (which serverless functions cannot hold).
 
-**Solution (Per-Socket Replay Buffer):**
-1. Register socket in `rooms.get(matchId)` immediately with `replaying = true` and `buffer = []`.
-2. While `replaying === true`, Redis Pub/Sub events append to `client.buffer`.
-3. Query PostgreSQL `WHERE match_id = $1 AND seq > $2 ORDER BY seq ASC` and stream rows sequentially, tracking `lastSentSeq`.
-4. Drain `client.buffer` skipping any ball with `msg.seq <= lastSentSeq`.
-5. Flip `replaying = false`; future broadcasts send directly with `seq > lastSentSeq` deduplication.
+### 2. Zero-Drop Replay-Before-Live Per-Socket Buffer
+A naive reconnect handler (`query DB -> subscribe`) drops deliveries bowled during the DB query; subscribing first without buffering sends live balls out of order ahead of missed balls.
 
-### B. Multi-Instance Scaling with Redis Pub/Sub (G1)
-- Every server instance holds its own local `Set<ClientState>` of connected WebSockets and maintains two Redis connections (`pub` and `sub`).
-- Any instance that persists a ball, commentary update, chat message, or leaderboard update publishes to Redis channel `match:<matchId>`.
-- All instances receive the message via `psubscribe('match:*')` and fan out to their locally attached clients in `< 100ms`.
-- The `demo` ball simulator uses a Redis distributed lock (`SET sim:demo:lock <instanceId> NX PX 4500`) refreshed on each tick so only one instance bowls balls at a time, with automatic failover if that instance restarts.
+**Per-socket state machine (`apps/server/src/ws/hub.ts`):**
+1. Register socket synchronously in `rooms.get(matchId)` with `replaying = true` and `buffer = []` **before** any `await`.
+2. Incoming Redis Pub/Sub frames append to `client.buffer` while `replaying === true`.
+3. Query PostgreSQL `WHERE match_id = $1 AND seq > $2 ORDER BY seq ASC` and send rows sequentially, updating `lastSentSeq`.
+4. Drain `client.buffer`, skipping any ball frame where `frame.seq <= lastSentSeq`.
+5. Set `replaying = false` and stream live frames directly with the same dedup guard.
 
-### C. Decoupled AI Pipelines
-- **Commentary (M6a):** Decoupled completely from the write/broadcast path. Clients receive the delivery frame in `< 50ms` and patch the commentary line ~300ms later via `{ type: "commentary", seq, commentary }`.
-- **Ask the Match (M6b):** Uses SQL-side aggregation rather than raw LLM context dumping or vector RAG over raw text. Structured cricket queries ("top scorer", "wickets in over 2", "economy rate") require exact arithmetic—computing aggregates in PostgreSQL guarantees zero hallucinated math.
-- **Chat Moderation (M5):** Runs after Redis rate limiting (preventing spam from draining LLM quota) and combines a `< 1ms` local filter with a low-latency LLM classifier (`temperature: 0`).
+### 3. Monotonic `BIGSERIAL seq` + `cycle_id` + 3-Cycle Pruning
+The `demo` match loops continuously (1 ball every 3s). Truncating `balls` or resetting `seq = 1` would break reconnecting clients holding high `since` cursors. Instead:
+- `balls.seq` is a PostgreSQL `BIGSERIAL` that **never** resets.
+- Each completed match increments `matches.current_cycle` and isolates scorecard aggregates by `cycle_id`.
+- On `match_reset`, an async non-blocking job executes `DELETE FROM balls WHERE match_id = 'demo' AND cycle_id < newCycleId - 3`, keeping 3 full cycles for replay/Q&A while preventing unbounded disk growth (~1M rows/month).
+
+### 4. Multi-Instance Redis Coordination & LLM Resilience
+- **Fan-out (G1):** Both `server1` and `server2` publish/subscribe on `match:<matchId>` (`psubscribe('match:*')` on a dedicated `redis.duplicate({ enableReadyCheck: false })` connection) and fan out to their local `Set<ClientState>`.
+- **Single Simulator Leader:** `DemoSimulator` acquires and renews `SET sim:demo:lock <instanceId> NX PX 4500` on every tick via atomic Lua scripts so two replicas never double-bowl, with automatic failover on crash/restart.
+- **Audience-Aware Commentary Gate:** WS connect, WS `pong`/heartbeat ticks, and key REST endpoints set `match:active:<matchId>` (`EX 60`) in Redis (with local-memory fallback). When no fan is watching on *either* replica, `CommentaryService` skips the LLM and emits a deterministic rotated template line (6 templates per outcome, `seq % 6`, `run_out` never credits the bowler).
+- **High/Low Priority LLM Circuit Breaker & Failover:** Interactive `/ask` and `/chat` moderation pass `priority: 'high'`; background commentary and innings summaries pass `priority: 'low'`. A `'low'` HTTP `429` (after exhausting optional `LLM_FALLBACK_MODELS` and secondary `LLM_FALLBACK_PROVIDER` on `429`/`5xx`) trips a `30s–120s` cooldown (`RateLimitCooldownError`) that **never** blocks `'high'` priority calls. Error logs include parsed `retry-after` and secret-redacted body snippets.
+
+### 5. SQL-Snapshot Grounded Q&A (`temperature: 0`) vs. Naive RAG
+Cricket questions ("who is the top scorer?", "how many wickets fell in over 1?", "what is the economy rate?") require exact arithmetic across the whole innings. Vector RAG retrieves top-k text chunks and hallucinates sums/rankings. Instead, `computeMatchStatsSnapshot()` computes exact batter/bowler/over/extras aggregates in PostgreSQL, injects only that JSON snapshot with `temperature: 0`, enforces an explicit refusal string for out-of-scope questions, and sanitizes leaked markdown/citation brackets.
+
+### 6. Rate-Limit-Before-Moderation Pipeline
+In `POST /api/matches/:id/chat`, the atomic Redis Lua sliding-window limiter (`5 msgs / 10s` -> `429` with `Retry-After`) runs **before** Stage 2 LLM moderation (`422`). Spam bursts are rejected in `< 2ms` without burning LLM quota or exposing abusive messages to the database or WebSocket stream.
 
 ---
 
@@ -154,17 +170,17 @@ A naive reconnect handler (`query DB -> subscribe to live channel`) drops any ba
 
 | Decision | Chosen Approach | Alternative Considered | Rationale / Trade-Off |
 | :--- | :--- | :--- | :--- |
-| **Deployment Topology** | Single-origin Node server (Static UI + REST + WS) | Vercel frontend + separate Render WS backend | Automated graders hit a single live URL for both `/api/*` and `/ws`. Single-origin eliminates CORS/WS-proxy issues and Vercel's lack of persistent WebSockets. |
-| **WebSocket Library** | Native `ws` | Socket.IO | Contract requires standard `/ws?matchId=<id>&since=<seq>` raw WebSocket frames. Native `ws` has lower memory overhead and zero custom handshake protocol. |
-| **Database** | PostgreSQL | MongoDB | Strict ACID transactions, `BIGSERIAL` monotonic sequencing, and composite `UNIQUE` constraints enforce prediction integrity without application-level lock complexity. |
-| **Pub/Sub** | Redis Pub/Sub | Kafka / Redis Streams | Minimal operational overhead for 2-instance fan-out under `< 1s` SLA. Trade-off: Redis Pub/Sub is fire-and-forget, which is safely compensated because PostgreSQL is the durable replay log for `since=<seq>`. |
-| **Looping `demo` Match** | Monotonic `seq` + `cycle_id` | Truncating `balls` & resetting `seq = 1` | Resetting `seq` breaks connected clients holding high `since` values. Monotonic `seq` preserves replay correctness indefinitely while `cycle_id` cleanly isolates scorecard state per match loop. |
-| **Ask Grounding** | Deterministic SQL snapshot + `temp=0` LLM | Embedding RAG over ball text | Cricket Q&A is aggregation-heavy (totals, top scorer, run rates). Embeddings struggle with global sums/rankings; SQL snapshots are exact and fast. |
+| **Deployment Topology** | Single-origin Caddy + 2 Fastify/WS replicas | Vercel frontend + separate WS host | Single URL satisfies grader contract, removes CORS/WS-proxy friction, and supports persistent sockets. |
+| **WebSocket Library** | Native `ws` | Socket.IO | Exact `/ws?matchId=<id>&since=<seq>` wire contract, lower memory footprint, no custom handshake protocol. |
+| **Database** | PostgreSQL 16 | MongoDB | ACID transactions, `BIGSERIAL` monotonic `seq`, and composite `UNIQUE` constraint enforce prediction locking atomically. |
+| **Pub/Sub** | Redis Pub/Sub (`--appendonly no`) | Kafka / Redis Streams | Simple low-latency 2-instance fan-out; PostgreSQL acts as the durable replay log compensating for fire-and-forget Pub/Sub. |
+| **Ask Grounding** | PostgreSQL snapshot + `temp=0` LLM | Vector RAG over commentary | Exact cricket arithmetic with strict refusal guardrails and deterministic fallback if the LLM is unavailable. |
+| **Log Durability** | `json-file` `10m × 3` + 3-cycle `balls` pruning | Unbounded logs & ball history | Keeps Azure 30 GB disk safe across multi-week continuous simulation. |
 
 ---
 
-## 5. What I Would Build Next (Beyond Placement Scope)
+## 5. What I Would Build Next
 
-1. **Redis Streams / Kafka Ingestion:** Move ball writes and async AI workers (commentary, moderation, push fan-out) onto durable consumer groups for backpressure isolation at 100k+ concurrent fans.
-2. **Materialized Scorecard Cache:** Maintain an incrementally updated Redis hash per match so `GET /api/matches` and reconnect handshakes avoid recalculating innings aggregates on PostgreSQL.
-3. **Edge WebSocket Terminators:** Deploy regional WS edge nodes subscribing to regional Redis/NATS clusters to keep global P99 fan-out under 150ms.
+1. **Redis Streams / Kafka Ingestion:** Decouple ball ingestion, AI commentary, moderation, and push fan-out onto durable consumer groups for backpressure isolation at 100k+ concurrent fans.
+2. **Materialized Scorecard Cache:** Maintain incrementally updated Redis hashes per match so `GET /api/matches` avoids recomputing full-cycle aggregates from PostgreSQL.
+3. **Edge WebSocket Terminators:** Run regional WS edge nodes subscribed to regional Redis/NATS clusters for sub-150ms global P99 fan-out.
