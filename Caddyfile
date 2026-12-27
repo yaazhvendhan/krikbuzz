@@ -1,0 +1,8 @@
+{$DOMAIN} {
+    encode gzip zstd
+    reverse_proxy server1:4000 server2:4000 {
+        lb_policy round_robin
+        health_uri /api/health
+        health_interval 15s
+    }
+}
